@@ -22,6 +22,9 @@
 #   trigger               start the Case F fault trigger (scripts/phase6_trigger.py, own pid file) on TRIGGER_PORT (7001); token in
 #                         $P6/trigger-token.txt; node b only
 #   endpoint [PORT]       this box's public address and the mapped port (default 7000, the trigger's 7001)
+#   launch TAG CMD...     start CMD detached once per TAG (log logs/launch-TAG.log; jobs/launch-TAG.done and .rc)
+#   job-status TAG [RE] [W] [LOG]  `P6_JOB none|running|done LINE|failed WHY` of a launched job; waits up to W s for its end
+#   balloon-release       stop the balloon for the download, once per work dir (P6/balloon-released)
 #   gpumem start|stop     sample the GPU memory in use over a judged round; `stop` prints GPUMEM_PEAK <MiB> (scripts/phase6_exit_s.sh)
 #   judged-round LABEL SHA  one judged Case S round (`tetraeder cluster judged-round`, node a, the head) into judged/LABEL; ends with
 #                         a `ROUND_DONE rc=N` line in logs/launch-judged-LABEL.log (scripts/phase6_exit_s.sh)
@@ -220,16 +223,67 @@ case "$stage" in
     ;;
   launch)
     # launch TAG CMD...: starts CMD detached once. taxameter repeats a command after a dropped connection (AGENTS.md), so a
-    # second call with the same TAG starts nothing. The first line is the epoch of the start on this box's clock.
+    # second call with the same TAG starts nothing. The first line is the epoch of the start on this box's clock; a repeat call's is
+    # `launch TAG: already started at EPOCH`. jobs/launch-TAG.done holds "<start epoch> <pid>" and jobs/launch-TAG.rc the exit status once
+    # the job ended, so `job-status` tells running, done and dead apart after the driver that started it is gone (not in pids/: the
+    # cleanups kill the number in every file there)
     tag="${1:?tag}"
     shift
+    mkdir -p "$P6/jobs"
     exec 8> "$P6/pids/launch-$tag.lock"
     flock -n 8 || { echo "launch $tag: another call is starting it"; exit 0; }
-    [ -e "$P6/pids/launch-$tag.done" ] && { echo "launch $tag: already started"; exit 0; }
-    : > "$P6/pids/launch-$tag.done"
-    date +%s.%N
-    setsid nohup "$@" >> "$P6/logs/launch-$tag.log" 2>&1 8>&- < /dev/null &
+    if [ -e "$P6/jobs/launch-$tag.done" ]; then
+      echo "launch $tag: already started at $(awk '{ print $1 }' "$P6/jobs/launch-$tag.done")"
+      exit 0
+    fi
+    t0=$(date +%s.%N)
+    echo "$t0" > "$P6/jobs/launch-$tag.done"
+    echo "$t0"
+    rm -f "$P6/jobs/launch-$tag.rc"
+    setsid nohup bash -c '"$@"; echo $? > "$0"' "$P6/jobs/launch-$tag.rc" "$@" >> "$P6/logs/launch-$tag.log" 2>&1 8>&- < /dev/null &
+    echo "$t0 $!" > "$P6/jobs/launch-$tag.done"
     echo "launched $tag pid $!"
+    ;;
+  job-status)
+    # job-status TAG [REGEX] [WAIT_S] [LOG]: one status line of a launched job, `P6_JOB none|running|done|failed ...`. Done is the last
+    # line matching REGEX anywhere in LOG (under P6, default logs/launch-TAG.log; a shared log needs a REGEX with the job's own tag), or
+    # without REGEX the job's exit status. A job that ended without its done line, or whose process is gone without an exit status,
+    # failed. Waits up to WAIT_S for an end.
+    tag="${1:?tag}" re="${2:-}" w="${3:-0}" lg="${4:-logs/launch-$1.log}"
+    case "$lg" in /*) ;; *) lg="$P6/$lg" ;; esac
+    f="$P6/jobs/launch-$tag.done" rcf="$P6/jobs/launch-$tag.rc"
+    [ -e "$f" ] || { echo "P6_JOB none $tag"; exit 0; }
+    end=$((SECONDS + ${w%.*}))
+    while :; do
+      line=""
+      [ -n "$re" ] && line=$(grep -aE -- "$re" "$lg" 2> /dev/null | tail -n 1)
+      [ -n "$line" ] && { echo "P6_JOB done $line"; exit 0; }
+      if [ -s "$rcf" ]; then
+        if [ -z "$re" ]; then echo "P6_JOB done rc=$(cat "$rcf")"; else echo "P6_JOB failed $tag ended with rc=$(cat "$rcf") and no done line"; fi
+        exit 0
+      fi
+      pid=$(awk '{ print $2 }' "$f")
+      if [ -n "$pid" ] && ! kill -0 "$pid" 2> /dev/null; then
+        sleep 0.2 # the exit status is written just after the process ends
+        [ -s "$rcf" ] && continue
+        [ -n "$re" ] && grep -qaE -- "$re" "$lg" 2> /dev/null && continue
+        echo "P6_JOB failed $tag: process $pid is gone without an exit status"
+        exit 0
+      fi
+      [ "$SECONDS" -lt "$end" ] || break
+      sleep 1
+    done
+    echo "P6_JOB running $tag"
+    ;;
+  balloon-release)
+    # the balloon released for the download, once per work dir: a repeat call (a driver re-invoked after the reinflation) does nothing
+    if [ -e "$P6/balloon-released" ]; then
+      echo "balloon already released once"
+    else
+      if [ -n "${P6_LOOPBACK:-}" ]; then echo "release $(date +%s.%N)" >> "$P6/balloon.log"; else EMULATE_RAM_GB="${EMULATE_RAM_GB:-64}" bash scripts/sc_balloon.sh stop | tail -n 1; fi
+      : > "$P6/balloon-released"
+      echo "balloon released"
+    fi
     ;;
   judged-round)
     label="${1:?label}"

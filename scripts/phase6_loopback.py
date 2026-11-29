@@ -504,12 +504,24 @@ def fake_plan(argv: list[str]) -> int:
     return 2
 
 
+def hold() -> None:
+    """LB_HOLD names a file: while it exists a stand-in box job stays open (a test holds a job running to re-invoke the driver)."""
+    f = os.environ.get("LB_HOLD")
+    t = time.time()
+    while f and os.path.exists(f) and time.time() - t < 300:
+        time.sleep(0.1)
+
+
 def fake_sc_box(a: argparse.Namespace) -> int:
     n, out = a.node, a.out
     stages = a.stages.split()
     first = a.span.startswith("0..")
+    hold()
     for st in stages:
         if st == "balloon":
+            if os.environ.get("P6"):  # the box's balloon record: the driver's re-entry test counts release and inflate
+                with open(os.path.join(os.environ["P6"], "balloon.log"), "a", encoding="utf-8") as f:
+                    f.write(f"inflate {time.time():.3f}\n")
             budget = 59_450_000_000
             if os.path.exists(os.path.join(out, "env.json")):  # the balloon back after the install: measured again, a little different
                 budget = 40_000_000_000 if scenario("rebudget_thin") else AFTER_INSTALL_BUDGET
@@ -533,13 +545,19 @@ def fake_sc_box(a: argparse.Namespace) -> int:
                 "band": band, "pp_tps": 450.0, "tg_tps": 17.0, "replay_vram_share": 0.39, "replay_full_hit_share": 0.005, "replay_ram_hit_rate": 1.0}})
             wtext(os.path.join(out, "predictions", "fitted.toml"), '[[devices]]\nid = "gpu0"\nkind = "gpu"\nbandwidth_bytes_per_s = { value = 7.0e11, source = "measured" }\n')
             wjson(os.path.join(out, "predictions", "replay.json"), {"replay_version": 2, "span": a.span})
-    print(f"SC_BOX_DONE rc=0 stages='{a.stages}'")
+    line = f"SC_BOX_DONE rc=0 stages='{a.stages}'" + (f" tag={a.tag}" if a.tag else "")
+    if a.log:  # sc_box.sh writes its done line into SC_LOG, the driver reads it there
+        os.makedirs(os.path.dirname(a.log), exist_ok=True)
+        with open(a.log, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+    print(line)
     return 0
 
 
 def fake_judged_round(a: argparse.Namespace) -> int:
     """One judged round: the head's rates and each segment's file, from fixed numbers (the scenarios break rounds on purpose)."""
     k = int(a.round) if a.round.isdigit() else 0
+    hold()
     pp, tg = (265.0 if scenario("end_fails") else 295.0), 5.1
     if scenario("aa_early_miss") and k == 2:
         pp = 150.0
@@ -571,6 +589,8 @@ def main() -> int:
         ap.add_argument("--stages")
         ap.add_argument("--span", default="0..47")
         ap.add_argument("--ubatch", type=int, default=2048)
+        ap.add_argument("--tag", default="")
+        ap.add_argument("--log", default="")
         a = ap.parse_args(argv)
         return fake_sc_box(a)
     if argv[:2] == ["cluster", "judged-round"]:
