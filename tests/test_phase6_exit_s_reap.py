@@ -147,6 +147,7 @@ def test_a_job_that_died_on_the_box_is_reported_failed_not_running(tmp_path):
         drive(env, "setup")
         # a launch record whose process is gone without an exit status (the box was restarted, the job killed)
         pids = lb / "a" / "jobs"
+        pids.mkdir(parents=True, exist_ok=True)  # no box job ran on a yet in the stand-in gates, bulk and setup
         (pids / "launch-dead.done").write_text("1.0 999999\n")
         r = subprocess.run(["bash", str(SCRIPTS / "phase6_box.sh"), "job-status", "dead", "", "0"], cwd=ROOT,
                            env={**os.environ, "P6": str(lb / "a"), "P6_LOOPBACK": "1"}, capture_output=True, text=True)
