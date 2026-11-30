@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-11-27. Open bars end on that date.
+Generated on 2026-11-30. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -187,6 +187,7 @@ gantt
     cluster probe to 64 MiB dies on the dae… :cluster_probe_control_idle, 2026-11-25, 2026-11-25
     Case S readiness, covering pick, stage… :cluster_case_s_ready, 2026-11-25, 2026-11-25
     Case S checks, peak GPU memory rule and… :cluster_case_s_checks, 2026-11-26, 2026-11-26
+    Case S driver survives reaping :cluster_case_s_reap_proof, 2026-11-29, 2026-11-30
     Case S box pair finder :cluster_case_s_pair_finder, 2026-11-26, 2026-11-26
     Case S full dry run and clock :cluster_case_s_flow, 2026-11-26, 2026-11-26
     Short idle prefix taken unsaved :cluster_short_prefix_dropped, 2026-11-26, 2026-11-26
