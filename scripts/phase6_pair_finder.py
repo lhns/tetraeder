@@ -102,6 +102,7 @@ PASS_MACHINES = {
     ("79466", "41880"): "gates: Xeon W-2133, passed on 20261126 pair 1, 20261127, f and h",
     ("45726", "7543"): "gates: Ryzen 9 5950X, passed on 20261126c",
     ("543999", "155645"): "scout: Core i9-14900KS, 1 socket, 1 NUMA node, 420 of 420 W, memory.max 64.4 GB, cuda ok (20261127j)",
+    ("43425", "13475"): "scout: EPYC 7K62, 1 socket, 1 NUMA node, 420 of 420 W, memory.max 1034 GB, cuda ok (20261130l)",
 }
 # memory.max measured on a pass-list machine and the offer's RAM then, (bytes, GB). The offer under-reads memory.max by about 0.65%
 # (79466: 128.491 against 129.3 GB; 543999: 63.977 against 64.40), so for a measured machine the measurement decides the 64 GB rule,
