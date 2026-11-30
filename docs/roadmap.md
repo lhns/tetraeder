@@ -422,13 +422,13 @@ _The queue is empty._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-11-27.
+Generated on 2026-11-30.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Nov 2026</b>: 163 done, 3 abandoned</summary>
+<details><summary><b>Nov 2026</b>: 164 done, 3 abandoned</summary>
 
 - `engine-overflow-passes`: Extra passes for overflow experts (↷ superseded). When a token needs more experts than there are GPU slots, run extra exact passes; bitwise correct, but replaced two days later by expert pair groups.
   - Exact overflow passes (ADR 0034) (2026-11-01)
@@ -879,6 +879,7 @@ Generated on 2026-11-27.
 - `engine-avx-drift-skip`: AVX drift skip in spec tests (✔ fixed). The five spec_builder CPU failures on the AVX-only docker host were the ADR 0073 K-quant batch drift, not a regression; the tests now skip on any AVX tier without AVX-512 and assert bit equality only without AVX.
 - `serving-parity-remaining`: Close the known parity gaps (✔ done · successful). ADR 0093 closed five of the six audit gaps in the gateway, the input_tokens routes, GET /slots, prompt arrays on /v1/completions (a batch with more prompts than slots used to hang), continue_final_message with add_generation_prompt and prefill_assistant, and response_format on llama-server's own grammar with only the JSON as content; forced tool_choice stays a strict gap because the fixture template renders no tools, and the reasoning controls stay open for lack of a thinking template (CI run 45910480502).
 - `serving-parity-tool-template`: Parity fixture with tools, thinking (✔ done · successful). The parity suite now has a tool-and-thinking chat template and matches llama-server on the tools prompt, tool history, auto tool_choice and three thinking continuations; it found two gateway differences (tool descriptions, thinking markers), both fixed, and recorded seven strict gaps (forced and named tool_choice, response_format with tools or thinking, reasoning_format, reasoning_budget_tokens, the control route without an id).
+- `cluster-case-s-reap-proof`: Case S driver survives reaping (✔ done · unrated). Box jobs launch detached with done and rc records, the driver keeps a journal of finished stages and exits 75 while a stage runs, and pair renting writes pair.env first so a killed rent never leaves boxes without a driver; a CI test kills the driver mid-stage and resumes it with the real binaries; no verdict was measured.
 
 </details>
 
@@ -919,5 +920,5 @@ Each track has its own page with its tree, node table and per-node details.
 - [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 2 next, 1 blocked, 7 parked)
 - [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 57 nodes (43 done, 3 next, 4 blocked, 6 parked, 1 abandoned)
 - [ops - operations](roadmap/tracks/ops.md): 16 nodes (14 done, 2 parked)
-- [cluster - multi-node cluster](roadmap/tracks/cluster.md): 42 nodes (35 done, 1 next, 1 blocked, 5 parked)
+- [cluster - multi-node cluster](roadmap/tracks/cluster.md): 43 nodes (36 done, 1 next, 1 blocked, 5 parked)
 <!-- END GENERATED: tracks -->

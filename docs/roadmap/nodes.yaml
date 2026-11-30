@@ -4916,6 +4916,30 @@ nodes:
   folded: []
   overview: false
   plain: 'The Case S summary and driver gain the advisor checks of 2026-11-26 (link gate on fitted rates, balloon released for the download, budget re-measured after install, peak GPU memory under 24,576 MiB on cards over 24 GiB, n/a for CPU-only segments), the cost model prices each micro-batch chunk as a ubatch of its own, and the Case F trigger is fixed; no verdict was measured.'
+- id: cluster-case-s-reap-proof
+  title: Case S driver survives reaping
+  track: cluster
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - scripts/phase6_exit_s.sh
+  - scripts/phase6_box.sh
+  - scripts/phase6_pair_create.sh
+  - tests/test_phase6_exit_s_reap.py
+  - tests/test_phase6_pair_create.py
+  - docs/box-driver.md
+  verdict_quote: 'CI 46262475834 real-binary reap test, 1 passed, 3 deselected'
+  headline: 'the Case S driver runs stage by stage from a journal, each local call under about 100 s, so a reaped shell resumes instead of leaving boxes billing undriven'
+  depends_on:
+  - cluster-case-s-checks
+  replaced_by: []
+  lane: ci
+  start: '2026-11-29'
+  end: '2026-11-30'
+  folded: []
+  overview: false
+  plain: 'Box jobs launch detached with done and rc records, the driver keeps a journal of finished stages and exits 75 while a stage runs, and pair renting writes pair.env first so a killed rent never leaves boxes without a driver; a CI test kills the driver mid-stage and resumes it with the real binaries; no verdict was measured.'
 - id: cluster-case-s-pair-finder
   title: Case S box pair finder
   track: cluster
