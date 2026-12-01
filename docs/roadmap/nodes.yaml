@@ -4944,19 +4944,21 @@ nodes:
   title: Fetch check after early stop
   track: cluster
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   evidence:
+  - tests/test_phase6_fetch_check.py
+  - scripts/phase6_exit_s.sh
   - scripts/phase6_fetch_check.py
   - bench/results/phase6-exit-s-20261130m/README.md
-  verdict_quote: ''
+  verdict_quote: 'CI 46645774989 green on every job, phase6_fetch_check --stage-reached bulk passes a session stopped after a failed bulk screen'
   headline: 'phase6_fetch_check.py --stage-reached gates asks for session.json, which the driver writes only in setup, so a pair ending at gates or bulk cannot pass it'
   depends_on:
   - cluster-case-s-reap-proof
   replaced_by: []
   lane: ci
-  start: ''
-  end: ''
+  start: '2026-11-30'
+  end: '2026-12-01'
   folded: []
   overview: false
   plain: 'Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.'
