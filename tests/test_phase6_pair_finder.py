@@ -244,3 +244,15 @@ def test_pass_list_machines_are_in_the_box_driver_doc():
     doc = (ROOT / "docs" / "box-driver.md").read_text(encoding="utf-8")
     missing = [f"{h}/{m}" for h, m in pf.PASS_MACHINES if not re.search(rf"\b{h}\b", doc) or not re.search(rf"\b{m}\b", doc)]
     assert missing == []
+
+
+def test_same_country_pairs_rank_after_gated_and_before_bulk():
+    def o(i, host, loc, mbps):
+        return {"id": i, "host_id": host, "location": loc, "gpu_name": "RTX 3090", "inet_up_mbps": mbps, "inet_down_mbps": mbps,
+                "hosting_type": 0, "price_per_h": 0.3, "inet_down_cost": 0.0026}
+
+    offers = [o("1", 1, "Japan, JP", 500), o("2", 2, "Tokyo, JP", 500), o("3", 3, "Germany, DE", 4000), o("4", 4, None, 4000)]
+    pairs = pf.make_pairs(offers)
+    assert pf.country(offers[0]) == "JP" and pf.country(offers[3]) is None
+    assert [(p["a"], p["b"], p["same_country"]) for p in pairs][0] == ("1", "2", True)
+    assert not any(p["same_country"] for p in pairs[1:])

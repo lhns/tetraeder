@@ -5,7 +5,7 @@
 every destroy of this search needs `--force`, which skips taxameter's own fetch check entirely. This is the check in its place:
 after `taxameter fetch --id <id>` of both boxes, before `destroy --force`.
 
-  python3 scripts/phase6_fetch_check.py NAME [--stage-reached predict|summary] [--root bench/results]
+  python3 scripts/phase6_fetch_check.py NAME [--stage-reached gates|bulk|setup|predict|summary] [--root bench/results]
 
 Passes (exit 0) when, under ROOT:
   NAME-na/DONE and NAME-nb/DONE exist (each box's sc_box.sh results came back; sc_box.sh writes DONE after every run and abort)
@@ -14,7 +14,8 @@ Passes (exit 0) when, under ROOT:
                    NAME/predictions/FROZEN.sha256 matches SHA256SUMS
   from summary on: NAME/verdict-s.json exists
 Before any sc_box.sh run (a session stopped at the gates or the bulk screen) there is nothing on the boxes to fetch: pass
---stage-reached gates and only session.json and the gates/ files are checked.
+--stage-reached gates (session.json and the gates/ files are checked) or bulk (the same, and link/bulk.json). The driver writes
+session.json at the start of `gates`, so a failed bulk screen still has one.
 """
 
 import argparse
@@ -22,7 +23,7 @@ import hashlib
 import pathlib
 import sys
 
-ORDER = ("gates", "setup", "predict", "summary")
+ORDER = ("gates", "bulk", "setup", "predict", "summary")
 
 
 def sha(p):
@@ -60,22 +61,24 @@ def main(argv=None):
     bad = []
     if not (out / "session.json").exists():
         bad.append(f"missing {out / 'session.json'}")
-    if reach == 0:
+    if reach <= 1:
         for b in ("a", "b"):
             if not (out / "gates" / b / "gates.json").exists():
                 bad.append(f"missing {out / 'gates' / b / 'gates.json'}")
-    if reach >= 1:
+    if reach == 1 and not (out / "link" / "bulk.json").exists():
+        bad.append(f"missing {out / 'link' / 'bulk.json'}")
+    if reach >= 2:
         for b in ("a", "b"):
             if not (root / f"{n}-n{b}" / "DONE").exists():
                 bad.append(f"missing {root / f'{n}-n{b}' / 'DONE'} (fetch box {b} first)")
-    if reach >= 2:
+    if reach >= 3:
         sums = out / "predictions" / "SHA256SUMS"
         if not sums.exists():
             bad.append(f"missing {sums}")
         else:
             bad += check_sums(out, sums)
             bad += check_sums(out / "predictions", out / "predictions" / "FROZEN.sha256")
-    if reach >= 3 and not (out / "verdict-s.json").exists():
+    if reach >= 4 and not (out / "verdict-s.json").exists():
         bad.append(f"missing {out / 'verdict-s.json'}")
     for b in bad:
         print("FETCH CHECK:", b)
