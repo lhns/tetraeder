@@ -65,6 +65,15 @@ impl UnitSize {
     }
 }
 
+/// Sizes of one layer's units when layers differ (a mixed-quantization file).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LayerSizes {
+    pub attn: UnitSize,
+    pub mlp: UnitSize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expert: Option<UnitSize>,
+}
+
 /// Model shape and per-kind unit sizes. Every layer has attention and an MLP; an MoE model
 /// (`experts > 0`) also has `experts` routed experts in every layer.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -86,6 +95,12 @@ pub struct ModelDesc {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expert: Option<UnitSize>,
     pub head: UnitSize,
+    /// Per-layer sizes of attention, MLP and experts, one entry per layer, or empty when every
+    /// layer is like the per-kind sizes above. [`ModelDesc::size`] prefers them, so the validator
+    /// and the planner's footprint count a heavy layer at its own bytes; the per-kind fields stay
+    /// the mean for code that wants one size per kind (cost model, search).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layer_sizes: Vec<LayerSizes>,
     /// K plus V of one token of one layer in F16, so `n_embd_kv` is a quarter of it. Other
     /// formats: [`ModelDesc::kv_bytes_per_token_per_layer_as`].
     pub kv_bytes_per_token_per_layer: u64,
@@ -222,12 +237,15 @@ impl ModelDesc {
     /// Size of a unit, `None` if the model has no such unit.
     pub fn size(&self, u: UnitId) -> Option<&UnitSize> {
         let in_layers = |l: u32| l < self.layers;
+        let own = |l: u32| self.layer_sizes.get(l as usize);
         match u {
             UnitId::Embed => Some(&self.embed),
             UnitId::Head => Some(&self.head),
-            UnitId::Attn(l) if in_layers(l) => Some(&self.attn),
-            UnitId::Mlp(l) if in_layers(l) => Some(&self.mlp),
-            UnitId::Expert(l, e) if in_layers(l) && e < self.experts => self.expert.as_ref(),
+            UnitId::Attn(l) if in_layers(l) => Some(own(l).map_or(&self.attn, |x| &x.attn)),
+            UnitId::Mlp(l) if in_layers(l) => Some(own(l).map_or(&self.mlp, |x| &x.mlp)),
+            UnitId::Expert(l, e) if in_layers(l) && e < self.experts => {
+                own(l).map_or(self.expert.as_ref(), |x| x.expert.as_ref())
+            }
             _ => None,
         }
     }

@@ -26,6 +26,7 @@ fn desc(layers: u32, experts: u32) -> ModelDesc {
         mlp: size(),
         expert: (experts > 0).then(size),
         head: size(),
+        layer_sizes: Vec::new(),
         kv_bytes_per_token_per_layer: 1,
         activation_bytes_per_token: 1,
     }

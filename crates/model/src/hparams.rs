@@ -258,6 +258,7 @@ impl ModelFile {
             mlp,
             expert: Some(expert),
             head,
+            layer_sizes: Vec::new(),
             // K and V, F16.
             kv_bytes_per_token_per_layer: 2 * 2 * (h.n_head_kv * h.head_dim) as u64,
             // F32 hidden state.

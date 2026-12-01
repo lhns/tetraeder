@@ -137,11 +137,7 @@ fn the_node_order_search_is_exhaustive_to_six_nodes_and_bounded_above() {
 /// link.
 fn n_nodes(n: usize) -> HardwareGraph {
     let lan = lan();
-    let mut node = lan.node_graph(Some("a"));
-    // room enough for a seventh of the model on each node
-    for d in node.devices.iter_mut().filter(|d| d.id == "gpu0") {
-        d.capacity_bytes *= 2;
-    }
+    let node = lan.node_graph(Some("a"));
     let net = lan.links.iter().find(|l| l.id == "net-a-b").unwrap();
     let nodes: Vec<(String, HardwareGraph)> =
         (0..n).map(|i| (format!("n{i}"), node.clone())).collect();

@@ -34,7 +34,7 @@ pub use hints::{
 };
 pub use kv::KvFormat;
 pub use migrate::{MigrationDag, State, Step};
-pub use model::{ModelDesc, RoleSize, UnitId, UnitKind, UnitSize};
+pub use model::{LayerSizes, ModelDesc, RoleSize, UnitId, UnitKind, UnitSize};
 pub use phase::{Capabilities, ComputeOverride, Phase};
 pub use plan::{
     Assign, DeviceBytes, Knobs, PhaseBudget, PhaseBytes, Plan, Replica, SlotCache, Span, Stage,
