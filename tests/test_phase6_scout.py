@@ -1,6 +1,7 @@
 """Case S scout probe (scripts/phase6_scout.py): the raw first-SSH readings and their verdicts. No network. Hardware label: none."""
 
 import pathlib
+import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -40,3 +41,38 @@ def test_missing_readings_fail():
     r = sc.judge_raw(sc.parse_raw("K memmax max\n"))
     assert not any(ok for ok, _ in r.values())
     assert sc.created_id("[62870946] created instance on offer 1") == "62870946" and sc.created_id("no offer") is None
+
+
+def _probe(monkeypatch, tmp_path, keep, passed, capsys):
+    calls = []
+
+    class P:
+        def __init__(self, cmd, **kw):
+            calls.append(cmd)
+            kw["stdout"].write("[777] created instance\n")
+
+        def wait(self, timeout=None):
+            return 0
+
+    monkeypatch.setattr(sc.subprocess, "Popen", P)
+    monkeypatch.setattr(sc, "check", lambda box, outd, cuda=True, meta=None: {"pass": passed, "box": box, **(meta or {})})
+    destroyed = []
+    monkeypatch.setattr(sc, "destroy", lambda box, log: destroyed.append(box))
+    monkeypatch.setattr(sc, "current_offer", lambda machine, fallback, gpu, outd: fallback)
+    argv = ["probe", str(tmp_path), "--offer", "5", "--machine", "9", "--host", "8"] + (["--keep-on-pass"] if keep else [])
+    rc = sc.main(argv)
+    return rc, calls, destroyed, capsys.readouterr().out
+
+
+def test_probe_creates_with_port_7000_and_destroys_without_the_flag(monkeypatch, tmp_path, capsys):
+    rc, calls, destroyed, out = _probe(monkeypatch, tmp_path, False, True, capsys)
+    assert rc == 0 and destroyed == ["777"] and "SCOUT_KEPT" not in out
+    assert calls[0][-2:] == ["--ports", "7000"]
+
+
+def test_keep_on_pass_keeps_only_a_passed_box(monkeypatch, tmp_path, capsys):
+    rc, _, destroyed, out = _probe(monkeypatch, tmp_path, True, True, capsys)
+    assert rc == 0 and destroyed == []
+    assert re.search(r"^SCOUT_KEPT id=777 t_created=\d+\.\d{3} host=8 machine=9$", out, re.M)
+    rc, _, destroyed, out = _probe(monkeypatch, tmp_path, True, False, capsys)
+    assert rc == 1 and destroyed == ["777"] and "SCOUT_KEPT" not in out
