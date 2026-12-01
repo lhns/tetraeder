@@ -1089,3 +1089,116 @@ fn without_a_cap_and_with_specced_gpus_the_graph_is_unchanged() {
     prepare_cluster_gpus(&mut hw, &Priors::builtin(), Some(CAP));
     assert_eq!(hw, base);
 }
+
+// DIAG (throwaway): stage_memory at cuts 44 and 46 under mean and per-layer sizes.
+#[test]
+fn diag_cut_44_46() {
+    use tetraeder_plan::{Context, UnitId};
+    use tetraeder_planner::candidate::{BUILDER_IO, CUDA_RESERVE, HOST_RESERVE};
+    let hw = with_probe(&discovered_at(true, MEASURED_RAM), PROBES[0].1);
+    let layout = real_235b();
+    let desc = layout.to_model_desc();
+    let mut mean = desc.clone();
+    mean.layer_sizes.clear();
+    let old = include_str!("snapshots/diag_cut44.txt").replace("\r\n", "\n");
+    let json: String = old
+        .lines()
+        .take_while(|l| !l.starts_with("pp "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let p44: Plan = serde_json::from_str(&json).unwrap();
+    let (pick, _) = covering_pick();
+    let p46 = pick.plan.clone();
+    let res: std::collections::BTreeMap<String, u64> = hw
+        .devices
+        .iter()
+        .map(|d| {
+            let r = match d.kind {
+                DeviceKind::Gpu => CUDA_RESERVE,
+                DeviceKind::Cpu => HOST_RESERVE + BUILDER_IO,
+                DeviceKind::Disk => 0,
+            };
+            (d.id.clone(), r)
+        })
+        .collect();
+    let f = layout.main_format();
+    let ne = u64::from(layout.n_expert);
+    for (name, plan) in [("cut44", &p44), ("cut46", &p46)] {
+        for st in &plan.replicas[0].stages {
+            let (a, b) = (st.layers.0, st.layers.1);
+            let real_row: u64 = (a..b)
+                .map(|l| layout.layers[l as usize].expert_bytes.div_ceil(ne))
+                .sum();
+            let max_layer = (a..b)
+                .map(|l| f.bytes(desc.size(UnitId::Expert(l, 0)).unwrap().params))
+                .max()
+                .unwrap();
+            let mean_e = f.bytes(mean.expert.as_ref().unwrap().params);
+            println!(
+                "DIAG {name} stage {a}..{b} expert bytes: mean {mean_e} max_layer {max_layer} real row (sum of per-layer) {real_row} = {:.1} per layer",
+                real_row as f64 / f64::from(b - a)
+            );
+            for c in &st.expert_cache {
+                println!(
+                    "DIAG {name} {a}..{b} cache {} slots {}: real {} mean-model {} layer-model {}",
+                    c.device,
+                    c.slots,
+                    u64::from(c.slots) * real_row,
+                    u64::from(c.slots) * u64::from(b - a) * mean_e,
+                    u64::from(c.slots) * u64::from(b - a) * max_layer
+                );
+            }
+            let mm = tetraeder_planner::cluster::stage_memory(&mean, st);
+            let ml = tetraeder_planner::cluster::stage_memory(&desc, st);
+            for (dev, used_l) in &ml {
+                let d = hw.device(dev).unwrap();
+                let limit = d.capacity_bytes.saturating_sub(res[dev]);
+                let used_m = mm.get(dev).copied().unwrap_or(0);
+                println!(
+                    "DIAG {name} {a}..{b} {dev}: mean {used_m} layer {used_l} limit {limit} (cap {}) layer-limit {}",
+                    d.capacity_bytes,
+                    *used_l as i64 - limit as i64
+                );
+            }
+        }
+        for (tag, d) in [("mean", &mean), ("layer", &desc)] {
+            let ctx = Context {
+                hw: &hw,
+                model: d,
+                phase: Phase(6),
+                reserve: &res,
+                hints: Some(&Hints::default()),
+            };
+            match tetraeder_plan::validate(plan, &ctx) {
+                Ok(_) => println!("DIAG {name} validate {tag}: ok"),
+                Err(e) => println!("DIAG {name} validate {tag}: {e:?}"),
+            }
+        }
+        let w = tetraeder_planner::Workload {
+            prompt: 2048,
+            r#gen: 128,
+        };
+        let p = tetraeder_planner::cluster::predict_cluster_plan(&hw, &layout, plan, &w).unwrap();
+        println!(
+            "DIAG {name} predict pp {:.6} tg {:.6} request_s {:.6}",
+            p.pp_tps, p.tg_tps, p.request_s
+        );
+        for s in segs(plan, &layout) {
+            println!(
+                "DIAG {name} footprint {} {}..{} v{} r{} gpu {} host {}",
+                s.node, s.layers.0, s.layers.1, s.v, s.r, s.gpu, s.host
+            );
+        }
+    }
+    let (cands, pruned) = enumerate_cluster_covering(&hw, &layout, &Hints::default(), Phase(6));
+    for c in cands.iter().take(8) {
+        let l: Vec<_> = c.plan.replicas[0].stages.iter().map(|s| s.layers).collect();
+        println!(
+            "DIAG cand {} {:?} ub {:?} pp {:.4} tg {:.4} request_s {:.4}",
+            c.id, l, c.plan.knobs.ubatch, c.prediction.pp_tps, c.prediction.tg_tps, c.prediction.request_s
+        );
+    }
+    for (k, why) in pruned.iter().filter(|(k, w)| k.contains("44") || w.contains("44")).take(10) {
+        println!("DIAG pruned {k}: {why}");
+    }
+}
