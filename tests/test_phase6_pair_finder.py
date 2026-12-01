@@ -256,3 +256,15 @@ def test_same_country_pairs_rank_after_gated_and_before_bulk():
     assert pf.country(offers[0]) == "JP" and pf.country(offers[3]) is None
     assert [(p["a"], p["b"], p["same_country"]) for p in pairs][0] == ("1", "2", True)
     assert not any(p["same_country"] for p in pairs[1:])
+
+
+def test_assume_pass_counts_a_machine_as_on_the_pass_list(monkeypatch):
+    keep, _ = pf.screen(pf.load_offers([FIXTURE]), args())
+    monkeypatch.setattr(pf, "PASS_MACHINES", {})
+    o3 = next(o for o in keep if o["id"] == "3")
+    o4 = next(o for o in keep if o["id"] == "4")
+    monkeypatch.setattr(pf, "ASSUMED_PASS", {pf.pass_key(o3), pf.pass_key(o4)})
+    pairs = [p for p in pf.make_pairs(keep, plan_aclass=False) if p["plannable"]]
+    assert pairs[0]["gated"] == 2 and (pairs[0]["a"], pairs[0]["b"]) == ("3", "4")
+    a = pf.parse_args(["--offers-json", str(FIXTURE), "--assume-pass", "1:2", "--assume-pass", "3:4"])
+    assert a.assume_pass == ["1:2", "3:4"]

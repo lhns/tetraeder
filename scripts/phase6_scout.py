@@ -197,7 +197,7 @@ def probe(a):
     # the create waits for SSH longer than the 10 min stall rule (docs/box-driver.md): bound it, the log file keeps the box id
     clog = outd / f"create-{meta['host']}.log"
     with open(clog, "w", encoding="utf-8") as f:
-        pr = subprocess.Popen(["bash", "scripts/sc_offers.sh", "create", "--offer", str(offer), "--gpu", row["gpu_name"]],
+        pr = subprocess.Popen(["bash", "scripts/sc_offers.sh", "create", "--offer", str(offer), "--gpu", row["gpu_name"], "--ports", "7000"],
                               cwd=ROOT, stdout=f, stderr=subprocess.STDOUT, text=True)  # fmt: skip
         try:
             create_rc = pr.wait(timeout=a.create_timeout)
@@ -219,10 +219,17 @@ def probe(a):
             json.dumps({**meta, "box": None, "pass": False, "list": None, "note": "no box rented", "t": t0}, indent=1), encoding="utf-8")
         return 2
     meta.update(box=box, t_created=t0)
+    kept = False
     try:
         if create_rc == 0:
             res = check(box, outd, cuda=not a.no_cuda, meta=meta)
             rc = 0 if res["pass"] else 1
+            if rc == 0 and a.keep_on_pass:
+                # advisor, delegated by the owner 2026-12-01: only as an immediate pair create (docs/box-driver.md), never a hold
+                kept = True
+                f = outd / f"scout-{meta['host']}-{meta['machine']}.json"
+                f.write_text(json.dumps({**res, "kept": True}, indent=1), encoding="utf-8")
+                print(f"SCOUT_KEPT id={box} t_created={t0:.3f} host={meta['host']} machine={meta['machine']}", flush=True)
         else:
             say(f"box {box} rented but create did not finish (SSH or pull stall): destroy; one stall is not a host property")
             (outd / f"scout-{meta['host']}-{meta['machine']}.json").write_text(
@@ -230,7 +237,10 @@ def probe(a):
                 encoding="utf-8")  # fmt: skip
             rc = 2
     finally:
-        destroy(box, log)
+        if kept:
+            say(f"box {box} kept: it is box a of a pair created at once, or destroyed (docs/box-driver.md)")
+        else:
+            destroy(box, log)
         say(f"box {box} up {(time.time() - t0) / 60:.1f} min")
     return rc
 
@@ -245,6 +255,8 @@ def main(argv=None):
     pr.add_argument("--machine")
     pr.add_argument("--host")
     pr.add_argument("--no-cuda", action="store_true")
+    pr.add_argument("--keep-on-pass", action="store_true",
+                    help="keep the box when every check passed (prints SCOUT_KEPT); every other outcome destroys it")
     pr.add_argument("--create-timeout", type=int, default=600, help="seconds; the stall rule is 10 min after create")
     pr.add_argument("finder_args", nargs="*", help="after --: extra finder flags (e.g. --skip-hosts H)")
     ck = sub.add_parser("check")

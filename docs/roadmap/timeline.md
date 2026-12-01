@@ -189,6 +189,7 @@ gantt
     Case S checks, peak GPU memory rule and… :cluster_case_s_checks, 2026-11-26, 2026-11-26
     Case S driver survives reaping :cluster_case_s_reap_proof, 2026-11-29, 2026-11-30
     Fetch check after early stop :cluster_fetch_check_early_stop, 2026-11-30, 2026-12-01
+    Scout box kept as box a :cluster_case_s_scout_keep, 2026-12-01, 2026-12-01
     Case S box pair finder :cluster_case_s_pair_finder, 2026-11-26, 2026-11-26
     Case S full dry run and clock :cluster_case_s_flow, 2026-11-26, 2026-11-26
     Short idle prefix taken unsaved :cluster_short_prefix_dropped, 2026-11-26, 2026-11-26

@@ -167,8 +167,11 @@ def pass_key(o):
     return (str(o.get("host_id")), None if o.get("machine_id") is None else str(o["machine_id"]))
 
 
+ASSUMED_PASS = set()  # --assume-pass: machines treated as on the pass list for this run (a scout box just kept)
+
+
 def on_pass_list(o):
-    return pass_key(o) in PASS_MACHINES
+    return pass_key(o) in PASS_MACHINES or pass_key(o) in ASSUMED_PASS
 
 
 def measured_memory_ok(o):
@@ -412,6 +415,8 @@ def parse_args(argv=None):
     p.add_argument("--no-plan-aclass", dest="plan_aclass", action="store_false",
                    help="list pairs with an A-class card as not plannable (they are plannable since cluster-profile-gpu-cap)")
     p.add_argument("--pass-only", action="store_true", help="list only pairs whose two machines are both on the pass list (PASS_MACHINES)")
+    p.add_argument("--assume-pass", action="append", default=[], metavar="HOST:MACHINE",
+                   help="treat this machine as on the pass list for this run (repeatable; a scout box just kept)")
     p.add_argument("--scout", action="store_true", help="print the scout candidates (scripts/phase6_scout.py), not the pairs; exit 0 if any")
     p.add_argument("--min-cores", type=float, default=MIN_CORES)
     p.add_argument("--min-disk", type=float, default=MIN_DISK_GB)
@@ -430,6 +435,12 @@ def parse_args(argv=None):
 
 def main(argv=None):
     a = parse_args(argv)
+    ASSUMED_PASS.clear()
+    for hm in a.assume_pass:
+        h, _, m = hm.partition(":")
+        if not h or not m:
+            raise SystemExit(f"--assume-pass wants HOST:MACHINE, got {hm!r}")
+        ASSUMED_PASS.add((h, m))
     binp = os.environ.get("TETRAEDER_PLAN_BIN")
     plan_cmd = shlex.split(binp, posix=os.name != "nt") if binp else None
     res = find(a, None if a.scout else plan_cmd)
