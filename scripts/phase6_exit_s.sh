@@ -308,6 +308,12 @@ st_gates() {
     python3 -I -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])).get("disk_gb", 0) >= 230 else 1)' "${VAST_STATE_DIR:-.vast}/config.json" \
       || die "disk_gb in ${VAST_STATE_DIR:-.vast}/config.json is below 230: create the boxes with scripts/sc_offers.sh (real --download-gb 150, disk 230)"
   fi
+  if [ "$LOOPBACK" != 1 ]; then
+    # session.json at the start of the first stage, so a pair that ends at the gates or the bulk screen still passes phase6_fetch_check.py
+    # (setup writes the same keys again later; `sess` merges)
+    sess t_created "{\"a\": ${T_CREATED_A:?set T_CREATED_A}, \"b\": ${T_CREATED_B:?set T_CREATED_B}}"
+    sess boxes "{\"a\": {\"id\": \"${ID_A:?set ID_A}\"}, \"b\": {\"id\": \"${ID_B:?set ID_B}\"}}"
+  fi
   say "gates on both boxes at once"
   for b in a b; do job_start "$b" "gates-$name" "bash scripts/phase6_box.sh gates"; done
   for b in a b; do job_wait "$b" "gates-$name" 'P6_GATES_DONE rc=[0-9]+' 900 keep; done

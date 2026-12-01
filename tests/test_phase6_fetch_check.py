@@ -48,3 +48,17 @@ def test_a_session_stopped_at_the_gates_needs_only_its_gate_files(tmp_path):
     (out / "session.json").write_text("{}")
     assert fc.main(["s", "--root", str(tmp_path), "--stage-reached", "gates"]) == 0
     assert fc.main(["s", "--root", str(tmp_path), "--stage-reached", "setup"]) == 1
+
+
+def test_a_session_stopped_after_a_failed_bulk_screen_passes_at_bulk(tmp_path, capsys):
+    out = tmp_path / "s"
+    for b in "ab":
+        (out / "gates" / b).mkdir(parents=True)
+        (out / "gates" / b / "gates.json").write_text("{}")
+    (out / "session.json").write_text('{"boxes": {}, "t_created": {}}')
+    assert fc.main(["s", "--root", str(tmp_path), "--stage-reached", "bulk"]) == 1
+    assert "bulk.json" in capsys.readouterr().out
+    (out / "link").mkdir()
+    (out / "link" / "bulk.json").write_text('{"pass": false}')
+    assert fc.main(["s", "--root", str(tmp_path), "--stage-reached", "bulk"]) == 0
+    assert fc.main(["s", "--root", str(tmp_path), "--stage-reached", "setup"]) == 1
