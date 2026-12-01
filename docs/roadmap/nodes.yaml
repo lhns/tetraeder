@@ -4962,6 +4962,28 @@ nodes:
   folded: []
   overview: false
   plain: 'Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.'
+- id: cluster-case-s-scout-keep
+  title: Scout box kept as box a
+  track: cluster
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - scripts/phase6_scout.py
+  - scripts/phase6_pair_finder.py
+  - tests/test_phase6_scout.py
+  - docs/box-driver.md
+  verdict_quote: 'CI 46646770869 green on every job'
+  headline: 'a scout box that passes every check can be kept as box a of a pair created at once (--keep-on-pass, --ports 7000, finder --assume-pass), never held for a partner'
+  depends_on:
+  - cluster-fetch-check-early-stop
+  replaced_by: []
+  lane: ci
+  start: '2026-12-01'
+  end: '2026-12-01'
+  folded: []
+  overview: false
+  plain: 'After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.'
 - id: cluster-case-s-pair-finder
   title: Case S box pair finder
   track: cluster

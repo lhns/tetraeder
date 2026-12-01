@@ -428,8 +428,9 @@ Generated on 2026-12-01.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 1 done</summary>
+<details><summary><b>Dec 2026</b>: 2 done</summary>
 
+- `cluster-case-s-scout-keep`: Scout box kept as box a (✔ done · unrated). After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.
 - `cluster-fetch-check-early-stop`: Fetch check after early stop (✔ fixed). Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.
 
 </details>
@@ -926,5 +927,5 @@ Each track has its own page with its tree, node table and per-node details.
 - [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 2 next, 1 blocked, 7 parked)
 - [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 57 nodes (43 done, 3 next, 4 blocked, 6 parked, 1 abandoned)
 - [ops - operations](roadmap/tracks/ops.md): 16 nodes (14 done, 2 parked)
-- [cluster - multi-node cluster](roadmap/tracks/cluster.md): 44 nodes (37 done, 1 next, 1 blocked, 5 parked)
+- [cluster - multi-node cluster](roadmap/tracks/cluster.md): 45 nodes (38 done, 1 next, 1 blocked, 5 parked)
 <!-- END GENERATED: tracks -->
