@@ -358,6 +358,8 @@ flowchart TB
 | Keep serving when a node dies | ✔ done · unrated | When a node fails, new requests go to the remaining replicas and in-flight requests on it fail cleanly (plan feature 19). |
 | Add and remove replicas live | ⛔ blocked | Replicas are added or removed under load as traffic changes (plan feature 39). |
 | Second cold request through a split plan returns an empty stream | ⚠ open | Read from the committed admit lines: the replica evicted the first request idle 2177 token sequence and its snapshot over the WAN took 5.05 s against a 5 s reply floor, which kills the segment worker; the failure is an error event that the round script does not record. Not confirmed, because the leader log of that window was not kept. Hardened with a bulk deadline (120 s) for snapshots, restores and prefill steps, a loopback eviction test and logging; the node stays open until a box run shows it. |
+| Phase 6 jobs count as busy | ⚠ open | Find why the extended [box] busy pattern did not register the gates job (likely the on-box watchdog keeps the environment it started with) and prove on a box that a phase 6 job, the balloon hold and the download count as busy before the next pair. |
+| Call budget from first step | ⚠ open | Count the per-call budget from the first step of the stage, so a slow start cannot make every call a no-op. |
 | Serve prefix from live sequence | ⏸ parked | A holder serves only idle sequences and cache entries; a prefix held only by a running sequence answers gone. Serving it needs a snapshot of a running sequence cut to the key. |
 | Head's own replica fetches a prefix | ⏸ parked | The fetch hint rides the replica connection, which the head's own in-process replica lacks, so a request routed there always recomputes (reason target_in_process). |
 | Prefix fetch time on boxes | ⏸ parked | Time to first token of a fetched prefix against recompute on real boxes. scripts/phase6_prefix.py must change first: its fillers share the prefix (gone), its remote-holder mode targets the head's own replica, and the prompt must exceed 512 tokens. |
@@ -378,6 +380,8 @@ flowchart TB
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
 - `planner-footprint-validator-gap`: Planner footprint against the validator
 - `engine-dense-amx`: Dense builder speed on AMX CPUs
+- `cluster-busy-pattern-phase6`: Phase 6 jobs count as busy
+- `cluster-call-budget-start`: Call budget from first step
 
 **box-later**
 
@@ -927,5 +931,5 @@ Each track has its own page with its tree, node table and per-node details.
 - [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 2 next, 1 blocked, 7 parked)
 - [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 57 nodes (43 done, 3 next, 4 blocked, 6 parked, 1 abandoned)
 - [ops - operations](roadmap/tracks/ops.md): 16 nodes (14 done, 2 parked)
-- [cluster - multi-node cluster](roadmap/tracks/cluster.md): 45 nodes (38 done, 1 next, 1 blocked, 5 parked)
+- [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (38 done, 3 next, 1 blocked, 5 parked)
 <!-- END GENERATED: tracks -->

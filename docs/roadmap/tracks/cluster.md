@@ -45,6 +45,8 @@ flowchart TB
     cluster_case_s_scout_keep["✔ Scout box kept as<br/>box a"]
     cluster_profile_gpu_cap["✔ Cap a node's GPU<br/>memory"]
     cluster_second_cold_request_empty>"⚠ Second cold request<br/>through a split plan<br/>returns an empty<br/>stream"]
+    cluster_busy_pattern_phase6>"⚠ Phase 6 jobs count<br/>as busy"]
+    cluster_call_budget_start>"⚠ Call budget from<br/>first step"]
     cluster_leader_move["⏸ Move a replica's<br/>leader"]
     cluster_experts_nodes["⏸ Experts on other<br/>machines"]
     cluster_replica_scaling["⛔ Add and remove<br/>replicas live"]
@@ -90,12 +92,15 @@ flowchart TB
     cluster_fetch_check_early_stop ~~~ cluster_case_s_scout_keep
     cluster_fetch_check_early_stop ~~~ cluster_profile_gpu_cap
     cluster_fetch_check_early_stop ~~~ cluster_second_cold_request_empty
-    cluster_case_s_scout_keep ~~~ cluster_leader_move
-    cluster_profile_gpu_cap ~~~ cluster_experts_nodes
-    cluster_second_cold_request_empty ~~~ cluster_replica_scaling
+    cluster_case_s_scout_keep ~~~ cluster_busy_pattern_phase6
+    cluster_profile_gpu_cap ~~~ cluster_call_budget_start
+    cluster_second_cold_request_empty ~~~ cluster_leader_move
+    cluster_busy_pattern_phase6 ~~~ cluster_experts_nodes
+    cluster_call_budget_start ~~~ cluster_replica_scaling
     cluster_leader_move ~~~ cluster_serve_live_prefix
     cluster_experts_nodes ~~~ cluster_head_replica_fetch
     cluster_replica_scaling ~~~ cluster_prefix_fetch_box
+    cluster_serve_live_prefix ~~~ cluster_prefix_fetch_box
     cluster_transport_wan --> cluster_transport
     cluster_transport_wan --> cluster_planner
     cluster_transport --> cluster_mtls
@@ -123,6 +128,8 @@ flowchart TB
     cluster_case_s_checks --> cluster_case_s_reap_proof
     cluster_case_s_reap_proof --> cluster_fetch_check_early_stop
     cluster_fetch_check_early_stop --> cluster_case_s_scout_keep
+    cluster_case_s_reap_proof --> cluster_busy_pattern_phase6
+    cluster_case_s_reap_proof --> cluster_call_budget_start
     cluster_remote_kv --> cluster_serve_live_prefix
     cluster_remote_kv --> cluster_head_replica_fetch
     cluster_remote_kv --> cluster_prefix_fetch_box
@@ -142,7 +149,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class cluster_transport_wan,cluster_transport,cluster_planner,cluster_mtls,cluster_discovery,cluster_pipeline_nodes,cluster_replicas,cluster_integration,cluster_join_leave,cluster_remote_kv,cluster_failover,cluster_pipeline_prefill,cluster_judged_round_cmd,cluster_failover_bound,cluster_sharded_model_id,cluster_case_s_ready,cluster_case_s_checks,cluster_case_s_pair_finder,cluster_case_s_flow,cluster_case_s_reap_proof,cluster_case_s_scout_keep,cluster_profile_gpu_cap unrated
     class cluster_planner_hardening,cluster_step_tokens_from_plan,cluster_mode1_detection,cluster_discovery_disk_names,cluster_rejoin_after_restore,cluster_prefix_fetch_not_triggered,cluster_plan_source_gpu_segments,cluster_drain_without_plan,cluster_head_led_plan_ignores_segments,cluster_probe_control_idle,cluster_prefix_fetch_not_observed,cluster_short_prefix_dropped,cluster_fetch_check_early_stop succ
-    class cluster_second_cold_request_empty finding
+    class cluster_second_cold_request_empty,cluster_busy_pattern_phase6,cluster_call_budget_start finding
     class cluster_leader_move,cluster_experts_nodes,cluster_serve_live_prefix,cluster_head_replica_fetch,cluster_prefix_fetch_box parked
     class cluster_replica_scaling blocked
 ```
@@ -192,6 +199,8 @@ flowchart TB
 | `cluster-case-s-reap-proof` | Case S driver survives reaping | tooling | ci | done | unrated | 2026-11-29 | 2026-11-30 | cluster-case-s-checks |  |  | the Case S driver runs stage by stage from a journal, each local call under about 100 s, so a reaped shell resumes instead of leaving boxes billing undriven | scripts/phase6_exit_s.sh; scripts/phase6_box.sh; scripts/phase6_pair_create.sh; tests/test_phase6_exit_s_reap.py; tests/test_phase6_pair_create.py; docs/box-driver.md |
 | `cluster-fetch-check-early-stop` | Fetch check after early stop | defect | ci | done | unrated | 2026-11-30 | 2026-12-01 | cluster-case-s-reap-proof |  |  | phase6_fetch_check.py --stage-reached gates asks for session.json, which the driver writes only in setup, so a pair ending at gates or bulk cannot pass it | tests/test_phase6_fetch_check.py; scripts/phase6_exit_s.sh; scripts/phase6_fetch_check.py; bench/results/phase6-exit-s-20261130m/README.md |
 | `cluster-case-s-scout-keep` | Scout box kept as box a | tooling | ci | done | unrated | 2026-12-01 | 2026-12-01 | cluster-fetch-check-early-stop |  |  | a scout box that passes every check can be kept as box a of a pair created at once (--keep-on-pass, --ports 7000, finder --assume-pass), never held for a partner | scripts/phase6_scout.py; scripts/phase6_pair_finder.py; tests/test_phase6_scout.py; docs/box-driver.md |
+| `cluster-busy-pattern-phase6` | Phase 6 jobs count as busy | defect | ci | next | unrated |  |  | cluster-case-s-reap-proof |  |  | the taxameter watchdog stopped both Case S boxes as idle during the gates; the busy pattern now names the phase 6 box scripts, but box a was stopped again at 19:41 after a gates job ran under it | taxameter.toml; bench/results/phase6-exit-s-20261201n/README.md |
+| `cluster-call-budget-start` | Call budget from first step | defect | ci | next | unrated |  |  | cluster-case-s-reap-proof |  |  | P6_CALL_BUDGET_S counts from the driver start, which takes about 55 s on the local machine, so at 50 s a stage call returns before its first step | scripts/phase6_exit_s.sh; bench/results/phase6-exit-s-20261201n/README.md |
 | `cluster-case-s-pair-finder` | Case S box pair finder | tooling | ci | done | unrated | 2026-11-26 | 2026-11-26 | cluster-case-s-checks |  |  | read-only finder lists Case S pairs from live Vast offers under every host rule and runs the real planner on each | scripts/phase6_pair_finder.py; tests/test_phase6_pair_finder.py |
 | `cluster-case-s-flow` | Case S full dry run and clock | tooling | ci | done | unrated | 2026-11-26 | 2026-11-26 | cluster-case-s-checks |  |  | every judged stage runs on the tiny model before the download; bulk screen after the gates; pre-download clock check | scripts/phase6_exit_s.sh; scripts/phase6_bulk.py; scripts/phase6_clock.py; scripts/phase6_report_box.sh |
 | `cluster-short-prefix-dropped` | Short idle prefix taken unsaved | defect | local | done | unrated | 2026-11-26 | 2026-11-26 | cluster-remote-kv |  |  | a short idle prefix is no longer lost to a request sharing a token or two with it; the head forgets a gone prefix | docs/adr/0074-prefix-save-through-pinned-staging.md; docs/adr/0091-phase6-multi-node.md |
@@ -242,6 +251,8 @@ flowchart TB
 | `cluster-case-s-reap-proof` | Case S driver survives reaping | CI 46262475834 real-binary reap test, 1 passed, 3 deselected | the Case S driver runs stage by stage from a journal, each local call under about 100 s, so a reaped shell resumes instead of leaving boxes billing undriven | Box jobs launch detached with done and rc records, the driver keeps a journal of finished stages and exits 75 while a stage runs, and pair renting writes pair.env first so a killed rent never leaves boxes without a driver; a CI test kills the driver mid-stage and resumes it with the real binaries; no verdict was measured. |  |  |  |  |  |
 | `cluster-fetch-check-early-stop` | Fetch check after early stop | CI 46645774989 green on every job, phase6_fetch_check --stage-reached bulk passes a session stopped after a failed bulk screen | phase6_fetch_check.py --stage-reached gates asks for session.json, which the driver writes only in setup, so a pair ending at gates or bulk cannot pass it | Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates. |  |  |  |  |  |
 | `cluster-case-s-scout-keep` | Scout box kept as box a | CI 46646770869 green on every job | a scout box that passes every check can be kept as box a of a pair created at once (--keep-on-pass, --ports 7000, finder --assume-pass), never held for a partner | After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured. |  |  |  |  |  |
+| `cluster-busy-pattern-phase6` | Phase 6 jobs count as busy |  | the taxameter watchdog stopped both Case S boxes as idle during the gates; the busy pattern now names the phase 6 box scripts, but box a was stopped again at 19:41 after a gates job ran under it | Find why the extended [box] busy pattern did not register the gates job (likely the on-box watchdog keeps the environment it started with) and prove on a box that a phase 6 job, the balloon hold and the download count as busy before the next pair. |  |  |  |  |  |
+| `cluster-call-budget-start` | Call budget from first step |  | P6_CALL_BUDGET_S counts from the driver start, which takes about 55 s on the local machine, so at 50 s a stage call returns before its first step | Count the per-call budget from the first step of the stage, so a slow start cannot make every call a no-op. |  |  |  |  |  |
 | `cluster-case-s-pair-finder` | Case S box pair finder | 3 pair(s); top 3 by plannable, bulk rate, datacenter, price | read-only finder lists Case S pairs from live Vast offers under every host rule and runs the real planner on each | A read-only script lists pairs of Vast offers that meet every Case S rule (RAM, cores, disk, network, price with traffic, skip list, different hosts), ranks them by bulk rate and counts what each rule excludes; with the real planner it found 38 covering candidates on a 3090 plus A40 pair (2026-11-26, 14:20 UTC). Boxes are created only once it lists a pair. | RAM floor 61.7 GB for the listing (57.1 GB of node b plus 4.6 GB box use); judged boxes need 64 GB (advisor row 2026-11-26). The offer field gpu_max_power_w is not yet a rule; the power gate on the box decides. |  |  |  |  |
 | `cluster-case-s-flow` | Case S full dry run and clock | P6_LOOPBACK_S bulk screen, link gate, re-measured budget and re-pick, predict --judged with the freeze, 3 judged rounds with the early A/A and the A/A last, end probe and summary | every judged stage runs on the tiny model before the download; bulk screen after the gates; pre-download clock check | The Case S driver runs every judged stage on the tiny model on the boxes before the 142 GB download, screens the link with 64 MiB each way right after the gates (fail when the frozen prediction would move over 0.08), checks before the download that the older box can finish under its cap, and runs the single-node reference and the second-prompt prediction as report-only stages. CI runs the same stages with the real binaries. The clock is mostly estimates: 149 min nominal, 170 padded. | One-off (user, 2026-11-26): the boxes of the next judged Case S session may run 4 h (taxameter.toml max_box_hours 4 until its results are committed). |  |  |  |  |
 | `cluster-short-prefix-dropped` | Short idle prefix taken unsaved | an idle sequence is taken in place only when the request keeps at least as many of its rows as it cuts, keeps its whole prompt, or the cut is saved or cheap to recompute; otherwise the request takes a free slot, else the oldest idle sequence (ADR 0074 History, 2026-11-26; CI run 45870745791) | a short idle prefix is no longer lost to a request sharing a token or two with it; the head forgets a gone prefix | A short idle prefix is no longer given up to a request that shares only a token or two with it while a slot is free, and the head forgets a prefix once its holder answers that it is gone (not measured). | Scheduler change: decide whether a short idle prefix is saved, kept or taken; a reproducing test first. Not on the Case S path. |  |  |  |  |
