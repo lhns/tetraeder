@@ -722,7 +722,7 @@ fn the_fitted_graph_replaces_the_discovered_rates_and_keeps_the_nodes_identity()
     assert_eq!(fit.network_curve("a", "b"), base.network_curve("a", "b"));
 }
 
-/// The covering pick of Case S (a 0..44, b 44..94, 32 + 96 slots), chosen on the discovered
+/// The covering pick of Case S (a 0..46, b 46..94, 32 + 96 slots), chosen on the discovered
 /// graph with the start probe, as the plan stage does.
 fn covering_pick() -> (ClusterCandidate, tetraeder_planner::layout::ModelLayout) {
     let hw = with_probe(&discovered_at(true, MEASURED_RAM), PROBES[0].1);
@@ -733,7 +733,7 @@ fn covering_pick() -> (ClusterCandidate, tetraeder_planner::layout::ModelLayout)
 
 // hardware: none
 #[test]
-fn the_covering_pick_is_a_0_44_b_44_94_with_32_and_96_slots() {
+fn the_covering_pick_is_a_0_46_b_46_94_with_32_and_96_slots() {
     let (pick, layout) = covering_pick();
     let s: Vec<(String, (u32, u32), u32, u32)> = segs(&pick.plan, &layout)
         .into_iter()
@@ -742,8 +742,8 @@ fn the_covering_pick_is_a_0_44_b_44_94_with_32_and_96_slots() {
     assert_eq!(
         s,
         vec![
-            ("a".to_string(), (0, 44), 32, 96),
-            ("b".to_string(), (44, 94), 32, 96)
+            ("a".to_string(), (0, 46), 32, 96),
+            ("b".to_string(), (46, 94), 32, 96)
         ]
     );
 }
