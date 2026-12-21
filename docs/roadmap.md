@@ -284,7 +284,6 @@ flowchart TB
 | Dense builder speed on AMX CPUs | ○ next | Measure whether the dense builder's prompt speed on Intel AMX CPUs now matches libllama's, with weights in libllama's extra buffer types (ADR 0072). |
 | Prefetch depth 1 against 2 | ○ next | Offline in the timed replay (crates/memory/src/replay/timed.rs models reads against deadlines in virtual time): prefetch depth 1 (the default, qwen3moe.rs) against 2 on the saved 235B trace, read waits per layer step against the compute window. |
 | Measure the prefix disk tier | ⏸ parked | Measure --cache-disk restores against recompute on a box, including a shared drive with expert reads (spill writes competing with them), and check now, from scheduler/src/prefix_disk.rs, that a restore prices load against recompute like cluster-remote-kv. |
-| Time the GPU expert group | ○ next | A probe arm (not a timed arm) that runs each layer's VRAM expert group as a standalone synchronous graph and sums it, with vram_pair_share, testable on the CPU; the re-measure box carries it. It decides the ADR 0050 stage 2 reopen gate (at least 5 ms and 3% of the step at the planner's VRAM share). |
 | Prefetch next layer's experts | ✔ done · very-successful | While one layer computes, predict which experts the next layer will need and start reading them early. |
 | Read experts while computing | ✔ done · very-successful | An I/O service reads missing experts in the background and computes experts in the order they arrive, so disk reads overlap compute; on by default in serve. |
 | Load safetensors models directly | ⏸ parked | Load Hugging Face safetensors files with a tensor-name map per architecture, converting at load time, instead of needing a GGUF file (plan feature 49). |
@@ -395,7 +394,6 @@ flowchart TB
 - `bench-baseline-pin-refresh`: Move the baseline pin forward
 - `serving-kv-highwater-metric`: Metric of KV rows in use
 - `memory-prefetch-depth-replay`: Prefetch depth 1 against 2
-- `memory-gpu-group-probe`: Time the GPU expert group
 - `engine-fp8-kv-fa`: FP8 KV in flash attention
 - `ops-rebase-weekly-failing`: Weekly rebase job keeps failing
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
@@ -455,11 +453,12 @@ Generated on 2026-12-21.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 7 done</summary>
+<details><summary><b>Dec 2026</b>: 8 done</summary>
 
 - `cluster-case-s-scout-keep`: Scout box kept as box a (✔ done · unrated). After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.
 - `cluster-fetch-check-early-stop`: Fetch check after early stop (✔ fixed). Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.
 - `cluster-call-budget-start`: Call budget from first step (✔ fixed). Count the per-call budget from the first step of the stage, so a slow start cannot make every call a no-op.
+- `memory-gpu-group-probe`: Time the GPU expert group (✔ done · unrated). A probe arm (not a timed arm) that runs each layer's VRAM expert group as a standalone synchronous graph and sums it, with vram_pair_share, testable on the CPU; the re-measure box carries it. It decides the ADR 0050 stage 2 reopen gate (at least 5 ms and 3% of the step at the planner's VRAM share).
 - `memory-overlap-study`: Study CPU and GPU expert overlap (✔ done · dead-end). Read-only study of Colibri v2.3 (CPU expert compute during the GPU step, prefetch beside the step), ik_llama.cpp #3060 (GPU and CPU overlap), SolidAttention (FAST 2026) and Janus; verdict whether to build ADR 0050 stage 2 (GPU group asynchronous, designed, built only on evidence) and what ADR 0054 arrival-order compute already covers.
 - `memory-tail-warm-replay`: Prefill-tail cache warm-up replay (✔ done · dead-end). Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change.
 - `ops-external-reads`: Read other inference engines (✔ done · unrated). Read-only studies of other engines (Surogate, InferSSD, Speedy, Kinetic, Basalt, QuixiInfer) for ideas, each ranked with the test and the ADR it would change.
@@ -952,7 +951,7 @@ Generated on 2026-12-21.
 Each track has its own page with its tree, node table and per-node details.
 
 - [engine - engine and builders](roadmap/tracks/engine.md): 24 nodes (14 done, 2 next, 1 blocked, 6 parked, 1 abandoned)
-- [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (15 done, 3 next, 5 parked, 1 abandoned)
+- [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (16 done, 2 next, 5 parked, 1 abandoned)
 - [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (20 done, 4 next, 4 blocked, 5 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
 - [serving - serving](roadmap/tracks/serving.md): 34 nodes (23 done, 3 next, 1 blocked, 7 parked)
