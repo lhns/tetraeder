@@ -75,3 +75,9 @@ Three statements above were wrong; this replaces them where they differ.
 - **Re-measure bar:** unchanged, with one sentence added: a loss is confounded by kernels the rebase would bring, so a reopen starts with one rerun on the rebased engine. Only ggml backend changes are a real confound (our builders get them); `llama-moe-cache.cpp` changes reach libllama only.
 - **FP8 KV:** the CUDA kernels are at the pin, but our `build.rs` flash-attention list (`GGML_CUDA_FA_QUANTS`) leaves out `f8_e4m3`; adding it is a small node independent of the rebase (`engine-fp8-kv-fa`) and a fourth format for the KV prize.
 - The weekly rebase job failed its last five runs (2026-11-16 to 12-14): node `ops-rebase-weekly-failing`.
+
+## Correction 2026-12-21, after the overlap study (advisor, delegated by the owner; `docs/notes/overlap-study.md`)
+
+- The kernel addendum and `bench-moe-cache-fit-pair` say the re-measure box logs a "GPU expert compute" share from the ADR 0054 step parts. It cannot: `StepProfile` has no GPU expert field, and the ADR 0050 probe was never built. The share needs new code, node `memory-gpu-group-probe`, testable on the CPU and carried by that box.
+- The same study puts CPU experts at about half of a beyond-RAM decode step (about 100 of 200 ms at 10 VRAM slots, inferred from the committed runs). That strengthens the ik_llama.cpp CPU MoE kernel row of the take table (format-keyed patches after the rebase); the box's CPU part of CPU segments decides it.
+- ADR 0050 stage 2 is not built as designed (its addendum of this date); the reopen gate is the probe.
