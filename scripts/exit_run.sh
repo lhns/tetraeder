@@ -684,6 +684,10 @@ EOF
       # that sleep instead of spinning while the main thread waits for a read. Opt in: only when STAGES names them
       # (about 10 min each), never in a full run
       if [ -n "${STAGES:-}" ]; then
+        # The GPU-group probe (ADR 0050 stage 2, ADR 0095 box brief): main-prefetch with the GPU expert group timed
+        # (slower, logits unchanged). Its tok/s is not a result and pairs with nothing; read gpu_group_ms and
+        # gpu_group_pair_share in the step profile. Own JSON, so it never stands in for main-prefetch.
+        exit_regime main-prefetch-gpugroup 60 "${deep[@]}" TETRAEDER_EXIT_PREFETCH=1 TETRAEDER_EXIT_TIME_GPU_GROUP=1 || rc=26
         ovl=(TETRAEDER_EXIT_PREFETCH=1 TETRAEDER_EXIT_IO_SERVICE=1 TETRAEDER_EXIT_OVERLAP=1)
         exit_regime main-overlap-uf 60 "${deep[@]}" "${ovl[@]}" TETRAEDER_EXIT_URGENT_FIRST=1 || rc=30
         exit_regime main-overlap-w4 60 "${deep[@]}" "${ovl[@]}" TETRAEDER_EXIT_IO_WORKERS=4 || rc=30

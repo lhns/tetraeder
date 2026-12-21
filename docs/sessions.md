@@ -128,16 +128,24 @@ Runs after: bench-baseline-pin-refresh merged and its image `b12426-ikb25c3fd2-b
 - Gates as for every judged session: one NUMA node, power at default, idle, co-tenant, `cuda: ok`.
 - `--download-gb 150` on offers and create.
 
+#### Launch
+
+One line runs steps 2 to 5 below in order (profile `remeasure` of `scripts/session.sh`, budget 205 min of the 240 min cap):
+
+`uv run taxameter run --id <id> scripts/session.sh --env SESSION=remeasure`
+
+The smoke runs first; a nonzero exit ends the session (`SESSION_ABORT` in `runs/vast/session-remeasure.log`, `ABORTED-smoke` in the results directory) before the download starts. Then the download starts, the ADR 0097 check 1 test runs while it goes (result in `bench/results/<date>/elastic-kv-rebind/`), then `exit_run.sh` runs the pairing stages in the order of step 4 and, last, the probe stage `main-prefetch-gpugroup`. Stage minutes at the guard's defaults add up to 255 (moe-tune 45, builder stages 10 each until a measured time replaces them, cache stages 30, probe 10); the guard skips what does not fit, from the end of the list. `EMULATE_RAM_GB` defaults to 91 as in B1 (ADR 0045); the A/A pair is off (`NOISE_STAGE=1` turns it on). `REMEASURE_ONLY_STAGES="..."` replaces the stage list on a relaunch.
+
 #### Order on the box
 1. Provision, `cuda: ok`, gates.
 2. Smoke (about 10 min, before paying for the download): `uv run taxameter run --id <id> scripts/moe_cache_fit_smoke.sh` (Qwen3-30B-A3B, the fit arm with `-fitt` margin, then its "same as" hand arm). Stop if it exits nonzero.
 3. Start the 142 GB Qwen3-235B-A22B download. While the GPU is idle during it:
-   - ADR 0097 check 1: the standalone ggml-sys CUDA alloc, copy and free test at 235B sizes (50 switches up and down, no allocation failure, free VRAM back at start). Needs the test written first (not yet a node of its own; add it to planner-elastic-kv's work or skip if absent).
+   - ADR 0097 check 1: the standalone ggml-sys CUDA alloc, copy and free test at 235B sizes (`crates/ggml-sys/tests/elastic_kv_rebind.rs`; 94 layers, 18 to 13 slots against 4K to 32K KV rows per layer, the card filled to the largest switch peak plus 1 GiB, 50 up and 50 down switches, no allocation failure, every layer's data kept, free VRAM back at its start value within 2 MiB after each cycle and after freeing everything). No model needed. By hand: `TETRAEDER_REQUIRE_GPU=1 TETRAEDER_ELASTIC_JSON=<file> cargo test --release -p tetraeder-ggml-sys --features cuda --test elastic_kv_rebind gpu_ -- --nocapture --test-threads=1`; prints `ELASTIC_KV_REBIND {json}` (peaks, ballast, lowest free memory seen, drift, switch times). The profile runs it itself. Knobs: `TETRAEDER_ELASTIC_{LAYERS,SLOTS_A,SLOTS_B,ROWS_A,ROWS_B,HEADROOM_MIB,SWITCHES,TOL_MIB}`. A failure is a finding for ADR 0097, not a session abort.
    - The watchdog busy-pattern check (cluster-busy-pattern-phase6): start one `phase6_box.sh` job and read `taxameter status` health class; it must read busy, not idle.
 4. Beyond-RAM pairing (docs/sessions.md "Beyond-RAM pairing", exit_run.sh stages), interleaved, in this order so the deadline guard drops the tail first: builder (main-prefetch), `llamacpp-cache-fit`, `llamacpp-cache` (hand-tuned on b13489), main repeat, fit repeat, cache repeat, then `llamacpp-cache-anchor` (b12426) and its repeat last. 250 stage minutes plus 20 to 38 min download and build exceed 240: drop the anchor repeat first, then the anchor.
 5. Logged with every builder run (no extra rent):
    - the ADR 0054 step parts: read_wait, cpu_ready, cpu_landed, pending steps per token, gpu_busy_pct;
-   - the GPU-group probe arm, `TETRAEDER_EXIT_TIME_GPU_GROUP=1`, as a separate probe run (its tok/s is not a result): gpu_group_ms, gpu_group_pair_share (ADR 0050 reopen gate: at least 5 ms and 3% of the step at the planner's VRAM share);
+   - the GPU-group probe arm, `TETRAEDER_EXIT_TIME_GPU_GROUP=1`, as a separate probe run, the stage `main-prefetch-gpugroup` (opt in through `STAGES`, own JSON `exit-main-prefetch-gpugroup-<stamp>.json`; its tok/s is not a result): gpu_group_ms, gpu_group_pair_share (ADR 0050 reopen gate: at least 5 ms and 3% of the step at the planner's VRAM share);
    - the per-layer GPU time at two VRAM shares (cross-check), and the CPU part of CPU segments (decides the ik CPU MoE kernel row of ADR 0095).
 6. If the clock allows: the planner pick against `--moe-cache-fit` on the 30B (bench-planner-vs-manual's first point), and Colibri v2.4 if bench-colibri-repin is done and its stage fits.
 7. Fetch, `phase6_fetch_check.py`-style verification of the result dirs, destroy.

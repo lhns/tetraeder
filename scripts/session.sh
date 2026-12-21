@@ -11,9 +11,19 @@
 #   SESSION=b3-builder   the builder fixture's candidate runs on the 30B (planner-moe-builder, 28 variants, fill tier):
 #                        trace and disk curve first, then the runs until the deadline; a second session (same
 #                        RESULTS_DATE, first results committed) finishes the repeats
+#   SESSION=remeasure    beyond-RAM pairing at the refreshed baseline (ADR 0095, docs/sessions.md "Beyond-RAM pairing"):
+#                        scripts/moe_cache_fit_smoke.sh first (a nonzero exit ends the session before the 142 GB
+#                        download), then the 235B download; while it runs the ADR 0097 check 1 test (ggml-sys
+#                        elastic_kv_rebind, GPU idle); then exit_run.sh with moe-tune, main-prefetch,
+#                        llamacpp-cache-fit, llamacpp-cache, main-repeat, the fit and cache repeats, the anchor and
+#                        its repeat last (the deadline guard drops the tail first) and the GPU-group probe stage
+#                        (main-prefetch-gpugroup, its tok/s is not a result). Budget 205 min of the 240 min cap
+#                        (cap less about 15 min provisioning and 15 min fetch and destroy, not the 20% margin of the
+#                        other profiles: the brief plans to drop the anchor tail). No A/A pair (NOISE_STAGE=1 opts in).
+#                        REMEASURE_ONLY_STAGES replaces the stage list, EMULATE_RAM_GB defaults to 91 as in B1.
 #   SESSION=gpu-smoke    weekly GPU smoke (scripts/gpu_smoke.sh drives it): the gpu_* tests on the synthetic fixtures,
 #                        the Qwen3-0.6B golden, one A/A pair for the measured noise band; TETRAEDER_REQUIRE_GPU=1
-# Every profile but b1-exit (the verdict session; NOISE_STAGE=1 opts in) ends with an A/A pair (noise_stage, NOISE_STAGE=0 turns it off) when 12 minutes are left: the sessions
+# Every profile but b1-exit and remeasure (the verdict sessions; NOISE_STAGE=1 opts in) ends with an A/A pair (noise_stage, NOISE_STAGE=0 turns it off) when 12 minutes are left: the sessions
 # are the source of the measured noise bands (docs/sessions.md, "Noise bands").
 # Each profile fits its box cap with 20% margin: DEADLINE is SESSION_MIN (default per profile) after the first launch,
 # and every stage that would end later is skipped. Results go to one directory (RESULTS_DATE, fixed at the first
@@ -36,8 +46,9 @@ echo "=== RUN $(date +%FT%T) session.sh ===" >> "$log"
 case "$name" in
   b1-exit | b1b-levers | b3-planner | b3-builder | b3-detector) budget=120 ;;
   b2-proxy) budget=260 ;;
+  remeasure) budget=205 ;; # 4 h cap (240) less about 35: provisioning before, fetch, verify and destroy after
   gpu-smoke) budget=30 ;; # about 17 min of work (build 10, tests 3, A/A pair 4); the box lives 40 min with provisioning
-  *) echo "SESSION must be b1-exit, b1b-levers, b2-proxy, b3-planner, b3-builder, b3-detector or gpu-smoke, not '$name'" >&2; exit 2 ;;
+  *) echo "SESSION must be b1-exit, b1b-levers, remeasure, b2-proxy, b3-planner, b3-builder, b3-detector or gpu-smoke, not '$name'" >&2; exit 2 ;;
 esac
 state="runs/vast/session-$name.start"
 # RESULTS_DATE from the env applies only at the first launch; a relaunch keeps the date in $state
@@ -181,33 +192,64 @@ f30="Qwen__Qwen3-30B-A3B-GGUF/Qwen3-30B-A3B-Q4_K_M.gguf"
 q32="Qwen/Qwen3-32B-GGUF:Qwen3-32B-Q4_K_M.gguf"
 f32="Qwen__Qwen3-32B-GGUF/Qwen3-32B-Q4_K_M.gguf"
 
-{
-  echo "[$(date +%T)] session $name: results $results, deadline $(date -d "@$DEADLINE" +%T) ($(left_min) min left)"
-  case "$name" in
-    b1-exit | b1b-levers)
-      # the 7-layer -ot llama.cpp fits on a 24 GB card at 32K and the same expert bytes as builder slots (ADR 0045)
-      # 10 layers fit a 3090 (24576 MiB); an A10 (23028 MiB) fails "graph tensors" at ubatch 2048 and takes 8 (20261111b)
-      vram_mib=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1)
-      slot_default=10966007808
-      [ "${vram_mib:-24576}" -lt 24000 ] && slot_default=8580759552
-      export VRAM_SLOT_BYTES="${VRAM_SLOT_BYTES:-$slot_default}"
-      # every verdict run since 20261113b used a 91 GB budget (ADR 0045); exit_run.sh's own default is 128, and a
-      # driver that forgot EMULATE_RAM_GB=91 launched 20261114 at 128 before catching it
-      export EMULATE_RAM_GB="${EMULATE_RAM_GB:-91}"
-      export OT_FIT="${OT_FIT:-blk\.[0-6]\.ffn_.*_exps=CUDA0;exps=CPU}"
-      (bash scripts/fetch_exit_model.sh 8>&- &)
-      # llama.cpp's CPU share of misses (both sessions): MOE_CPU_SHARE, else the newest committed tuner result (B3), else 0.5
-      share="${MOE_CPU_SHARE:-}"
-      if [ -z "$share" ]; then
-        share=$(python3 -I -c '
+# exit_env: the builder's slot bytes, RAM budget and tuned -ot of the 235B sessions (b1-exit, b1b-levers, remeasure)
+exit_env() {
+  # the 7-layer -ot llama.cpp fits on a 24 GB card at 32K and the same expert bytes as builder slots (ADR 0045)
+  # 10 layers fit a 3090 (24576 MiB); an A10 (23028 MiB) fails "graph tensors" at ubatch 2048 and takes 8 (20261111b)
+  local vram_mib slot_default=10966007808
+  vram_mib=$(nvidia-smi --query-gpu=memory.total --format=csv,noheader,nounits 2>/dev/null | head -1)
+  [ "${vram_mib:-24576}" -lt 24000 ] && slot_default=8580759552
+  export VRAM_SLOT_BYTES="${VRAM_SLOT_BYTES:-$slot_default}"
+  # every verdict run since 20261113b used a 91 GB budget (ADR 0045); exit_run.sh's own default is 128, and a
+  # driver that forgot EMULATE_RAM_GB=91 launched 20261114 at 128 before catching it
+  export EMULATE_RAM_GB="${EMULATE_RAM_GB:-91}"
+  export OT_FIT="${OT_FIT:-blk\.[0-6]\.ffn_.*_exps=CUDA0;exps=CPU}"
+}
+# tuned_share: llama.cpp's CPU share of misses: MOE_CPU_SHARE, else the newest committed tuner result (B3), else 0.5
+tuned_share() {
+  local share="${MOE_CPU_SHARE:-}"
+  if [ -z "$share" ]; then
+    share=$(python3 -I -c '
 import glob, json
 for f in sorted(glob.glob("bench/results/*/moe-cache-tune/tune.json"), reverse=True):
   s = json.load(open(f)).get("cpu_share")
   if s is not None:
       print(s)
       break')
-      fi
-      [ -n "$share" ] || { share=0.5; echo "no tuned CPU share (run b3-planner first): using $share"; }
+  fi
+  [ -n "$share" ] || { share=0.5; echo "no tuned CPU share (run b3-planner first): using $share" >&2; }
+  echo "$share"
+}
+# elastic_kv_check <out dir>: ADR 0097 check 1, the ggml-sys CUDA test that replays the per-layer slot and KV rebind at
+# 235B sizes on a nearly full card (no model; the box GPU is idle while the 142 GB download runs). A failure is a
+# finding and does not end the session. JSON in <out>/elastic-kv-rebind.json, test output in elastic-kv-rebind.log.
+elastic_kv_check() {
+  local out=$1 rc
+  mkdir -p "$out"
+  # shellcheck disable=SC1091
+  . "${TAXAMETER_HOME:-/root/.taxameter}/cuda_env.sh"
+  echo "[$(date +%T)] cuda: $CUDA_ENV_STATUS"
+  case "$CUDA_ENV_STATUS" in ok | ok_preload) ;; *) echo "elastic_kv: no CUDA"; return 1 ;; esac
+  bash scripts/ensure_patches.sh 8>&- || return 1
+  # same ggml build as exit_run.sh (native ISA), so its own build reuses this one
+  export TETRAEDER_GGML_NATIVE="${TETRAEDER_GGML_NATIVE:-ON}"
+  box_env
+  [ "$(left_min)" -ge 25 ] || { echo "skip elastic_kv: $(left_min) min left"; return 0; }
+  TETRAEDER_REQUIRE_GPU=1 TETRAEDER_ELASTIC_JSON="$out/elastic-kv-rebind.json" \
+    timeout -k 30 25m cargo test --release -p tetraeder-ggml-sys --features cuda --test elastic_kv_rebind \
+    gpu_ -- --nocapture --test-threads=1 > "$out/elastic-kv-rebind.log" 2>&1
+  rc=$?
+  tail -5 "$out/elastic-kv-rebind.log"
+  return $rc
+}
+
+{
+  echo "[$(date +%T)] session $name: results $results, deadline $(date -d "@$DEADLINE" +%T) ($(left_min) min left)"
+  case "$name" in
+    b1-exit | b1b-levers)
+      exit_env
+      (bash scripts/fetch_exit_model.sh 8>&- &)
+      share=$(tuned_share)
       echo "llama.cpp cache: $((VRAM_SLOT_BYTES / 1048576)) MiB, cpu share $share"
       if [ "$name" = b1-exit ]; then
         # code order in exit_run.sh: smoke, main-prefetch, ktransformers, llamacpp-cache (mmap), llamacpp-cache-dio,
@@ -227,6 +269,35 @@ for f in sorted(glob.glob("bench/results/*/moe-cache-tune/tune.json"), reverse=T
       # curve; a B1_STAGES list should keep it
       # levers (ADR 0038): prefetch on in every builder stage, depth 2
       step exit_run env TETRAEDER_EXIT_PREFETCH_DEPTH=2 CPU_SHARES="$share" STAGES="$stages" bash scripts/exit_run.sh
+      ;;
+    remeasure)
+      exit_env
+      # the smoke before the download: the picker must run in llama-server, else the 142 GB are not paid for
+      # a relaunch after the download started does not repeat it
+      rm -f "$results/ABORTED-smoke"
+      if [ -s runs/vast/fetch_exit.log ]; then
+        echo "skip moe_cache_fit_smoke: the download already started"
+        rc_smoke=0
+      else
+        step moe_cache_fit_smoke bash scripts/moe_cache_fit_smoke.sh
+        rc_smoke=$?
+      fi
+      if [ "$rc_smoke" != 0 ]; then
+        echo "SESSION_ABORT: moe_cache_fit_smoke rc=$rc_smoke, no download, no pairing"
+        touch "$results/ABORTED-smoke"
+      else
+        (bash scripts/fetch_exit_model.sh 8>&- &)
+        # GPU idle while it downloads: ADR 0097 check 1
+        step elastic_kv_check elastic_kv_check "$results/elastic-kv-rebind"
+        share=$(tuned_share)
+        echo "llama.cpp cache: $((VRAM_SLOT_BYTES / 1048576)) MiB, cpu share $share (the tuner's pick replaces both)"
+        # ADR 0095 order: moe-tune feeds llamacpp-cache and the anchor; each repeat after its pair; the anchor tail last, so
+        # the deadline guard drops it first; the probe (ADR 0050 reopen gate) fits into whatever the guard leaves
+        stages="moe-tune main-prefetch llamacpp-cache-fit llamacpp-cache main-repeat llamacpp-cache-fit-repeat"
+        stages="$stages llamacpp-cache-repeat llamacpp-cache-anchor llamacpp-cache-anchor-repeat main-prefetch-gpugroup"
+        stages="${REMEASURE_ONLY_STAGES:-$stages}"
+        step exit_run env TETRAEDER_EXIT_PREFETCH_DEPTH=2 CPU_SHARES="$share" STAGES="$stages" bash scripts/exit_run.sh
+      fi
       ;;
     b2-proxy)
       # the proxy run took 82 min with REPS=2 (2026-11-03); BUDGET_MIN is when the last block may start
@@ -287,8 +358,8 @@ for f in sorted(glob.glob("bench/results/*/moe-cache-tune/tune.json"), reverse=T
       ;;
   esac
   # the A/A pair for the measured noise band; gpu-smoke ran it already
-  # b1-exit is the verdict session: no extra GPU stage unless NOISE_STAGE=1 is passed for it
-  if [ "$name" != gpu-smoke ]; then NOISE_STAGE="${NOISE_STAGE:-$([ "$name" = b1-exit ] && echo 0 || echo 1)}" step noise noise_stage "$results/noise"; fi
+  # b1-exit and remeasure are verdict sessions: no extra GPU stage unless NOISE_STAGE=1 is passed for them
+  if [ "$name" != gpu-smoke ]; then NOISE_STAGE="${NOISE_STAGE:-$({ [ "$name" = b1-exit ] || [ "$name" = remeasure ]; } && echo 0 || echo 1)}" step noise noise_stage "$results/noise"; fi
   touch "$results/DONE"
   echo "[$(date +%T)] SESSION_DONE ($(left_min) min before the deadline)"
 } >> "$log" 2>&1
