@@ -28,6 +28,9 @@ gantt
     AVX drift skip in spec tests :engine_avx_drift_skip, 2026-11-26, 2026-11-27
     Exit segment harness :engine_exit_segment_harness, 2026-11-24, 2026-11-24
     section memory - memory and streaming
+    Study CPU and GPU expert overlap :memory_overlap_study, 2026-12-21, 2026-12-21
+    Time the GPU expert group :memory_gpu_group_probe, 2026-12-21, 2026-12-21
+    Prefill-tail cache warm-up replay :memory_tail_warm_replay, 2026-12-21, 2026-12-21
     Memory tiers and expert slots :memory_tiers, 2026-10-31, 2026-11-03
     Expert pair groups, CPU experts :memory_pair_groups, 2026-11-01, 2026-11-01
     Prefetch next layer's experts :memory_prefetch, 2026-11-02, 2026-11-03
@@ -43,6 +46,7 @@ gantt
     Read-free covering expert tiers :memory_ram_tier_complement, 2026-11-24, 2026-11-24
     Replay expected-uses expert ranking :memory_replay_expected_uses, 2026-11-26, 2026-11-26
     section planner - planner and cost model
+    KV against expert slots prize :planner_kv_slot_prize, 2026-12-21, 2026-12-21
     One placement plan format :planner_plan_ir, 2026-10-29, 2026-10-31
     Quality profile per tensor :planner_quality, 2026-10-29, 2026-11-10
     Planner, cost model and search :planner_core, 2026-11-03, 2026-11-03
@@ -190,10 +194,11 @@ gantt
     Case S driver survives reaping :cluster_case_s_reap_proof, 2026-11-29, 2026-11-30
     Fetch check after early stop :cluster_fetch_check_early_stop, 2026-11-30, 2026-12-01
     Scout box kept as box a :cluster_case_s_scout_keep, 2026-12-01, 2026-12-01
+    Call budget from first step :cluster_call_budget_start, 2026-12-21, 2026-12-21
     Case S box pair finder :cluster_case_s_pair_finder, 2026-11-26, 2026-11-26
     Case S full dry run and clock :cluster_case_s_flow, 2026-11-26, 2026-11-26
     Short idle prefix taken unsaved :cluster_short_prefix_dropped, 2026-11-26, 2026-11-26
 ```
 
-Not shown (no `start`): `engine-pin-refresh`, `engine-backend-parity`, `engine-glm-builder`, `engine-deepseek-builder`, `engine-bitnet-builder`, `engine-qwen35moe-builder`, `engine-one-graph-per-token`, `engine-dense-amx`, `memory-tail-warm-replay`, `memory-safetensors`, `memory-kv-tiers`, `memory-kv-host`, `memory-prefill-misses`, `memory-typed-slots`, `planner-cost-model-v5-host2`, `planner-validator-per-layer-sizes`, `planner-footprint-validator-gap`, `planner-live-replan`, `planner-advisor-auto`, `planner-split-layouts`, `planner-low-bit-formats`, `planner-ep-split`, `planner-ram-slots-zero`, `planner-slot-campaign`, `planner-replan-part-b`, `multi-live-reshard`, `multi-split-hardware`, `multi-context-parallel`, `serving-parity-grammar`, `serving-multi-model`, `serving-multi-lora`, `serving-auth-quotas`, `serving-multimodal`, `serving-owner-drafters`, `serving-mtp-drafts`, `serving-self-spec`, `serving-mtp-libllama`, `serving-prefix-first`, `bench-baseline-pin-refresh`, `bench-moe-cache-fit-pair`, `bench-30b-c4-gap`, `bench-phase6-exit`, `bench-m3-report`, `bench-phase7-exit`, `bench-m4-report`, `bench-phase8-exit`, `bench-phase9-exit`, `bench-spec-rerun`, `bench-magnitude-q36`, `bench-strata-pairing`, `bench-d1-session`, `bench-open-records`, `bench-phase6-exit-s-2`, `ops-packages`, `ops-profiling-mode`, `cluster-leader-move`, `cluster-experts-nodes`, `cluster-replica-scaling`, `cluster-profile-gpu-cap`, `cluster-second-cold-request-empty`, `cluster-busy-pattern-phase6`, `cluster-call-budget-start`, `cluster-serve-live-prefix`, `cluster-head-replica-fetch`, `cluster-prefix-fetch-box`
+Not shown (no `start`): `engine-fp8-kv-fa`, `engine-pin-refresh`, `engine-backend-parity`, `engine-glm-builder`, `engine-deepseek-builder`, `engine-bitnet-builder`, `engine-qwen35moe-builder`, `engine-one-graph-per-token`, `engine-dense-amx`, `memory-prefetch-depth-replay`, `memory-prefix-disk-measure`, `memory-safetensors`, `memory-kv-tiers`, `memory-kv-host`, `memory-prefill-misses`, `memory-typed-slots`, `planner-elastic-kv`, `planner-first-run-calibration`, `planner-cost-model-v5-host2`, `planner-validator-per-layer-sizes`, `planner-footprint-validator-gap`, `planner-live-replan`, `planner-advisor-auto`, `planner-split-layouts`, `planner-low-bit-formats`, `planner-ep-split`, `planner-ram-slots-zero`, `planner-slot-campaign`, `planner-replan-part-b`, `multi-live-reshard`, `multi-split-hardware`, `multi-context-parallel`, `serving-kv-highwater-metric`, `serving-parity-grammar`, `serving-multi-model`, `serving-multi-lora`, `serving-auth-quotas`, `serving-multimodal`, `serving-owner-drafters`, `serving-mtp-drafts`, `serving-self-spec`, `serving-mtp-libllama`, `serving-prefix-first`, `bench-baseline-pin-refresh`, `bench-colibri-repin`, `bench-inferssd-pair`, `bench-gpustack-baseline`, `bench-planner-vs-manual`, `bench-moe-cache-fit-pair`, `bench-30b-c4-gap`, `bench-phase6-exit`, `bench-m3-report`, `bench-phase7-exit`, `bench-m4-report`, `bench-phase8-exit`, `bench-phase9-exit`, `bench-spec-rerun`, `bench-magnitude-q36`, `bench-strata-pairing`, `bench-d1-session`, `bench-open-records`, `bench-phase6-exit-s-2`, `ops-engine-watch`, `ops-rebase-weekly-failing`, `ops-packages`, `ops-profiling-mode`, `cluster-leader-move`, `cluster-experts-nodes`, `cluster-replica-scaling`, `cluster-profile-gpu-cap`, `cluster-second-cold-request-empty`, `cluster-busy-pattern-phase6`, `cluster-serve-live-prefix`, `cluster-head-replica-fetch`, `cluster-prefix-fetch-box`
 <!-- END GENERATED: timeline -->

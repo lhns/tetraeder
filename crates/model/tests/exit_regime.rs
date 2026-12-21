@@ -62,6 +62,12 @@
 //!   in effect (`cpu_poll`), `cpu_poll_auto` and `cpu_quota_detected`; null for the reference.
 //! - `TETRAEDER_EXIT_POOL_PAUSE` (0/1): pause the CPU threadpool in GPU-only segments and read
 //!   waits (ADR 0061 addendum; default off). The JSON options record `pool_pause`.
+//! - `TETRAEDER_EXIT_TIME_GPU_GROUP` (0/1, default 0): the probe of ADR 0050 stage 2 (addendum
+//!   2026-12-21). Decode runs each layer's VRAM expert group as a graph of its own, synchronously
+//!   (`LoadOptions::time_gpu_group`; slower, logits bitwise unchanged). The step profile gets
+//!   `gpu_group_ms` (wall time per token incl. build and alloc), `gpu_group_compute_ms`,
+//!   `gpu_group_pairs`, `gpu_group_graphs` and `gpu_group_pair_share` (`gpu_group_pairs` over it
+//!   plus `cpu_pairs`). A probe arm, not a timed arm: its tokens per second are not a result.
 //! - `TETRAEDER_EXIT_PREFETCH_THREADS`: CPU compute threads while a prefetch read is in flight
 //!   (default: all).
 //! - `TETRAEDER_EXIT_REFRESH_HOT=1`: rebuild the hot set from the whole prefill before decode
@@ -224,6 +230,7 @@ fn load_options(e: &Env, gpu: bool, threads: usize, n_ctx: usize, n_expert: u64)
     opts.kv_rotation = e.u64("TETRAEDER_EXIT_KV_ROT").map(|v| v == 1);
     opts.cpu_poll = e.u64("TETRAEDER_EXIT_CPU_POLL").map(|p| p as u32);
     opts.pool_pause = e.flag("TETRAEDER_EXIT_POOL_PAUSE");
+    opts.time_gpu_group = e.flag("TETRAEDER_EXIT_TIME_GPU_GROUP");
     opts.prefetch_threads = e.u64("TETRAEDER_EXIT_PREFETCH_THREADS").map(|t| t as usize);
     match e.u64("TETRAEDER_EXIT_VRAM_SLOT_BYTES") {
         Some(b) => opts.expert_slot_bytes = Some(b),
@@ -267,6 +274,7 @@ fn options_json(
         "kv": opts.kv.to_string(),
         "kv_rotation": opts.kv_rotation.unwrap_or(opts.kv != KvFormat::F16),
         "pool_pause": opts.pool_pause,
+        "time_gpu_group": opts.time_gpu_group,
         "cpu_poll": cpu_poll.map(|p| p.level),
         "cpu_poll_auto": cpu_poll.map(|p| p.auto),
         "cpu_quota_detected": cpu_poll.and_then(|p| p.quota),
@@ -687,6 +695,10 @@ fn add_profile(a: &mut StepProfile, b: &StepProfile) {
     a.segs_gpu += b.segs_gpu;
     a.cpu_pairs += b.cpu_pairs;
     a.seg_pairs += b.seg_pairs;
+    a.gpu_group += b.gpu_group;
+    a.gpu_group_compute += b.gpu_group_compute;
+    a.gpu_group_pairs += b.gpu_group_pairs;
+    a.gpu_group_graphs += b.gpu_group_graphs;
 }
 
 fn unix_s() -> f64 {
@@ -718,6 +730,13 @@ fn profile_json(p: &StepProfile, per: f64) -> Value {
         "segs_gpu": p.segs_gpu as f64 / per,
         "cpu_pairs": p.cpu_pairs as f64 / per,
         "seg_pairs": p.seg_pairs as f64 / per,
+        // The `time_gpu_group` probe (zero with it off); the share is null without pairs.
+        "gpu_group_ms": ms(p.gpu_group),
+        "gpu_group_compute_ms": ms(p.gpu_group_compute),
+        "gpu_group_pairs": p.gpu_group_pairs as f64 / per,
+        "gpu_group_graphs": p.gpu_group_graphs as f64 / per,
+        "gpu_group_pair_share": (p.gpu_group_pairs + p.cpu_pairs > 0)
+            .then(|| p.gpu_group_pairs as f64 / (p.gpu_group_pairs + p.cpu_pairs) as f64),
     })
 }
 

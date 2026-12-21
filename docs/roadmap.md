@@ -91,9 +91,9 @@ Owner calls are the purple shape. A decided owner call is drawn in the overview 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-0 of 55 rated nodes are confirmed by the owner.
+0 of 58 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `engine-libllama`, `engine-overflow-passes`, `engine-cpu-poll`, `memory-pair-groups`, `memory-prefetch`, `memory-conversion`, `memory-io-service`, `memory-low-bit-kv`, `memory-ram-freq`, `memory-ram-pool`, `memory-adaptive-tier`, `planner-quality`, `planner-core`, `planner-exit`, `planner-detector`, `planner-cost-v2`, `planner-cost-v4`, `multi-decode-toggles`, `serving-speculative`, `serving-kv-layout`, `serving-c4-gap`, `serving-prefix-save`, `bench-phase2-exit`, `bench-m1-point1`, `bench-m1-point3`, `bench-phase3b-proxy`, `bench-d2a-rerun`, `bench-pin-ab`, `bench-phase4-exit`, `bench-ttft`, `bench-s2-step0`, `bench-s3f2`, `bench-v2-verdict`, `planner-cost-model-v5`, `bench-d2a-probe`, `bench-v4a-verdict`, `bench-v4b-verdict`, `bench-d2a-30b`, `bench-ab30b`, `serving-parity-harness`, `serving-parity-sampling`, `serving-parity-fields`, `serving-parity-endpoints`, `serving-parity-libllama`, `serving-parity-remaining`, `serving-parity-tool-template`, `bench-235b-stream-predict`, `bench-regression-gate`, `planner-costmodel-stream-terms`, `bench-235b-segment-confirm`, `bench-235b-segment-confirm-2`, `planner-ep-prefill-recheck`, `bench-phase6-exit-f`, `bench-phase6-exit-s`, `memory-replay-expected-uses`.
+Not yet confirmed: `engine-libllama`, `engine-overflow-passes`, `engine-cpu-poll`, `planner-kv-slot-prize`, `memory-overlap-study`, `memory-tail-warm-replay`, `memory-pair-groups`, `memory-prefetch`, `memory-conversion`, `memory-io-service`, `memory-low-bit-kv`, `memory-ram-freq`, `memory-ram-pool`, `memory-adaptive-tier`, `planner-quality`, `planner-core`, `planner-exit`, `planner-detector`, `planner-cost-v2`, `planner-cost-v4`, `multi-decode-toggles`, `serving-speculative`, `serving-kv-layout`, `serving-c4-gap`, `serving-prefix-save`, `bench-phase2-exit`, `bench-m1-point1`, `bench-m1-point3`, `bench-phase3b-proxy`, `bench-d2a-rerun`, `bench-pin-ab`, `bench-phase4-exit`, `bench-ttft`, `bench-s2-step0`, `bench-s3f2`, `bench-v2-verdict`, `planner-cost-model-v5`, `bench-d2a-probe`, `bench-v4a-verdict`, `bench-v4b-verdict`, `bench-d2a-30b`, `bench-ab30b`, `serving-parity-harness`, `serving-parity-sampling`, `serving-parity-fields`, `serving-parity-endpoints`, `serving-parity-libllama`, `serving-parity-remaining`, `serving-parity-tool-template`, `bench-235b-stream-predict`, `bench-regression-gate`, `planner-costmodel-stream-terms`, `bench-235b-segment-confirm`, `bench-235b-segment-confirm-2`, `planner-ep-prefill-recheck`, `bench-phase6-exit-f`, `bench-phase6-exit-s`, `memory-replay-expected-uses`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -273,7 +273,8 @@ flowchart TB
 | Engine core on libllama | ✔ done · successful | Phase 1: Rust drives llama.cpp's library (libllama) for dense models; the exit test asks for prompt and generation speed within 5% of llama.cpp. |
 | Own Qwen3 MoE graph builder | ✔ done · unrated | Tetraeder builds the compute graph of the Qwen3 mixture-of-experts (MoE) model itself in Rust, one segment per MoE layer, so it can place and stream experts on its own. |
 | CPU polling set from quota | ✔ done · very-successful | Rented boxes limit CPU time by a container quota; busy-polling worker threads burned that quota and got throttled. Turning polling off under a quota removed the throttling and sped up decode. |
-| Refresh the llama.cpp engine pin | ⛔ blocked | Move the engine pin (vendor/PIN commit) to a b tag at or after #34318 and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline. |
+| FP8 KV in flash attention | ○ next | Add f8_e4m3-f8_e4m3 to the flash-attention KV formats the build compiles, with a parity test, so FP8 KV is a fourth format for --kv auto and the KV prize; independent of the engine rebase. |
+| Refresh the llama.cpp engine pin | ⛔ blocked | Move the engine pin (vendor/PIN commit) to b13489, the baseline tag: drop patches 0001, 0003 and 0004 (upstream as #34492, #32378, #33618), guard 0002 for BF16 output (#33024), keep 0005 and 0006, re-record the greedy goldens on both OSes, and run GPU parity on two boxes (one GPU on an AVX-512 host, two GPUs); never during a judged session. |
 | Builders on HIP, Vulkan and Metal | ⏸ parked | The own graph builders run on AMD (HIP), Vulkan and Apple (Metal) GPUs, with parity tests per backend; this is also when mixed GPU vendors in one setup arrive (plan features 14 and Phase 8). |
 | Own GLM graph builder | ⏸ parked | An own graph builder for the GLM model family, with parity against libllama (plan.md, Phase 8). |
 | Own DeepSeek graph builder | ⏸ parked | An own graph builder for DeepSeek-style MoE models, with a KV cache shaped for their compressed attention (MLA, multi-head latent attention) (plan.md, Phase 8). |
@@ -281,7 +282,8 @@ flowchart TB
 | Own builder for Qwen3.6 MoE | ⏸ parked | An own graph builder for qwen35moe (GatedDeltaNet layers, 256 experts, shared expert, MTP block), the first model both Tetraeder and Strata run (ADR 0085; own ADR first). |
 | One graph per decoded token | ⏸ parked | Step 2 of ADR 0064: one graph per decoded token with a host callback per layer, instead of one graph segment per MoE layer. |
 | Dense builder speed on AMX CPUs | ○ next | Measure whether the dense builder's prompt speed on Intel AMX CPUs now matches libllama's, with weights in libllama's extra buffer types (ADR 0072). |
-| Prefill-tail cache warm-up replay | ○ next | Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change. |
+| Prefetch depth 1 against 2 | ○ next | Offline in the timed replay (crates/memory/src/replay/timed.rs models reads against deadlines in virtual time): prefetch depth 1 (the default, qwen3moe.rs) against 2 on the saved 235B trace, read waits per layer step against the compute window. |
+| Measure the prefix disk tier | ⏸ parked | Measure --cache-disk restores against recompute on a box, including a shared drive with expert reads (spill writes competing with them), and check now, from scheduler/src/prefix_disk.rs, that a restore prices load against recompute like cluster-remote-kv. |
 | Prefetch next layer's experts | ✔ done · very-successful | While one layer computes, predict which experts the next layer will need and start reading them early. |
 | Read experts while computing | ✔ done · very-successful | An I/O service reads missing experts in the background and computes experts in the order they arrive, so disk reads overlap compute; on by default in serve. |
 | Load safetensors models directly | ⏸ parked | Load Hugging Face safetensors files with a tensor-name map per architecture, converting at load time, instead of needing a GGUF file (plan feature 49). |
@@ -289,6 +291,8 @@ flowchart TB
 | KV cache partly in RAM | ○ next | Contexts too long for VRAM run with part of the KV in host memory, first through libllama's --no-kv-offload, then by putting chosen layers' KV and attention on the CPU in the own builders (ADR 0084, Proposed). |
 | Stream expert misses during prefill | ⏸ parked | During a long prefill, missed experts are read through the I/O service and computed as they land, instead of read synchronously on the main thread (ADR 0038 follow-up, amends 0054). |
 | Per-expert formats by tier | ⏸ parked | Expert slots carry their own weight format, so hot experts stay at high precision in VRAM and cold ones are smaller in RAM or on disk (m1-open item 10). |
+| KV takes slots as context grows | ⛔ blocked | A static, validated plan with a band table (KV rows in use to VRAM slots per layer), every band checked by the validator (rule 5); slots go to KV as rows grow and return only when no sequence is live; each band priced by the cost model against a lower-bit KV format, with no fixed order between fewer slots and fewer bits (plan feature 3). |
+| Calibrate the machine on first run | ⏸ parked | Measure the machine once at install (bandwidths, PCIe share, CPU lanes, read chunk, as Mantiq and Magnitude do) and feed the cost model, next to what crates/profiler and cluster profile already measure. |
 | Planner, cost model and search | ✔ done · very-successful | Phase 3a: the planner enumerates candidate placements, prices each with a cost model calibrated on the machine, and explains, diffs and answers what-if questions. |
 | Cost model, version 2 | ✔ done · successful ⚠ | Version 2 prices experts, the output head, all-reduce latency and pipelined prefill separately; on a two-GPU rehearsal every candidate came within the 15% the Phase 5 test allows. |
 | Price decode at measured clocks | ✔ done · successful | A GPU kept partly idle by a layer split runs at a lower clock than one GPU alone, so the 30B four-way layer split decodes slower than predicted wherever the single GPU boosts; the cost model has to price decode at the clock each layout actually gets. |
@@ -310,6 +314,7 @@ flowchart TB
 | Reshard while serving | ⛔ blocked | Change the parallel layout under load: a plan diff compiles to a migration plan of ordered moves, drained first and finished with a two-phase commit (plan feature 38). |
 | Prefill and decode on different hardware | ⛔ blocked | Prompts are processed on one device or machine and decoding runs on another; the KV cache moves once per request (plan feature 13). |
 | Split long contexts across GPUs | ⏸ parked | One long sequence's attention is split across GPUs and the partial results merged (context parallel, plan feature 10). |
+| Metric of KV rows in use | ○ next | Record the Chunked KV pool high-water rows per request as a histogram metric with a dashboard panel (rule 6), shipped on its own before elastic KV, so the depth distribution of real use can be read from /metrics. |
 | Continuous batching over sequences | ✔ done · unrated | Phase 4: the scheduler admits and retires requests every step and decodes several sequences in one batched step, on libllama and the own builders. |
 | Sampler parity with llama-server | ✔ done · successful | The sampler runs llama-server's chain in its order with its defaults (min-p 0.05, penalties, dry, xtc, typical-p, logit bias, random seed), so the same settings sample the same way (ADR 0083, group A). |
 | Match llama-server's parser grammar | ○ next | Close the seven strict gap cases on the qwen3-tools fixture; forced and named tool_choice on a thinking template (llama-server allows reasoning and text before the call, our mask starts the call at once), response_format with tools or thinking, reasoning_format none, reasoning_budget_tokens and the control route's 400 without an id. |
@@ -320,9 +325,13 @@ flowchart TB
 | Owner decides on more drafter kinds | ⛔ blocked | From the rerun, the owner decides whether more drafter kinds (MTP heads, a low-bit copy) are worth building, and whether ADR 0043 is Accepted. |
 | Drafts from built-in MTP heads | ⏸ parked | Models that ship extra prediction layers (MTP, multi-token prediction) draft their own next tokens for speculative decoding (plan feature 27). |
 | Low-bit copy drafts for itself | ⏸ parked | A low-bit copy of the same model drafts tokens and the full model checks them, so output is unchanged at a speed between the two (plan feature 52). |
-| MTP drafts through libllama | ⛔ blocked | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). |
+| MTP drafts through libllama | ○ next | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). |
 | Admit longest prefix hit first | ⏸ parked | When several requests wait, admit first the one with the longest cached prefix (idea from QuixiInfer). |
 | Move the baseline pin forward | ○ next | Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec. |
+| Re-pin Colibri to v2.4 | ⛔ blocked | Move the Colibri baseline from v2.1.0 to v2.4.0 after checking it still runs the Qwen3-235B GGUF and that the bump needs no image rebuild; it rides the 235B session only if the stage budget fits. |
+| Pair against InferSSD | ⏸ parked | A beyond-RAM pairing against InferSSD, after checking it runs our model. |
+| GPUStack as cluster baseline | ⏸ parked | When multi-node resumes, a well-tuned GPUStack setup over the same machines as the manual-cluster baseline for the planner across hosts. |
+| Planner against manual on one box | ⛔ blocked | The niche claim on one box: the planner pick against llama.cpp --moe-cache-fit and a hand-tuned setup on mixed single-box configs (GPU count, VRAM, RAM, disk), worst pair counted. |
 | Pair against llama.cpp moe-cache-fit | ⛔ blocked | Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold. |
 | Phase 2 exit: model beyond RAM | ✔ done · successful ⚠ | Qwen3-235B, larger than the box's RAM, against the best tuned baselines: the builder passed the Phase 2 exit at decode parity with KTransformers. |
 | Tuned llama.cpp cache beat builder | ✔ fixed | The Phase 2 verdict never measured llama.cpp's own expert cache (--moe-cache-mib) as a baseline; once added, and after M1 was first declared on 2026-11-10, the cache tuned to share 0.95 led the builder, so the Phase 2 verdict's point 1 reopened and M1 waited for new sessions. |
@@ -353,6 +362,8 @@ flowchart TB
 | Session on a 48 GB box | ⏸ parked | One box session on a 48 GB card with AVX-512, for the Phase 2 follow-ups that need that hardware. |
 | Box checks for open design records | ⏸ parked | One later box session with the measurements Proposed design records still wait for, so they can be accepted or closed. |
 | Phase 6 exit Case S, rerun | ⏸ parked | The judged Case S on a pair the finder lists (3090 plus A40 or two 3090s), under ADR 0091 and the rule log: at most two attempts that reach the download, boxes up to 4 h each (user one-off, 2026-11-26). |
+| Script the engine version watch | ○ next | A script of gh api tag and release reads for the engines in the README table, so the Upstream column and docs/notes/external-reads.md stay current. |
+| Weekly rebase job keeps failing | ⚠ open | Find why the weekly rebase of the patch queue onto llama.cpp head fails and fix it, so pin drift is visible every week instead of at a refresh. |
 | Windows and Linux packages, container | ⏸ parked | Installable packages for Windows and Linux, and a container image (plan feature 37, Phase 9 half). |
 | Profiling mode with CUPTI | ⏸ parked | A profiling mode that records per-kernel GPU timings from outside the engine with CUPTI (NVIDIA) or rocprof (AMD), on top of the step timing and calibration runs that exist (plan feature 43). |
 | Transport between machines | ✔ done · unrated | Phase 6 step 1 (ADR 0091), one transport trait with a TLS implementation (mutual authentication against trust anchors) and an in-process one with injected faults; the worker protocol runs over it unchanged (plan feature 16). |
@@ -363,7 +374,6 @@ flowchart TB
 | Add and remove replicas live | ⛔ blocked | Replicas are added or removed under load as traffic changes (plan feature 39). |
 | Second cold request through a split plan returns an empty stream | ⚠ open | Read from the committed admit lines: the replica evicted the first request idle 2177 token sequence and its snapshot over the WAN took 5.05 s against a 5 s reply floor, which kills the segment worker; the failure is an error event that the round script does not record. Not confirmed, because the leader log of that window was not kept. Hardened with a bulk deadline (120 s) for snapshots, restores and prefill steps, a loopback eviction test and logging; the node stays open until a box run shows it. |
 | Phase 6 jobs count as busy | ⚠ open | Find why the extended [box] busy pattern did not register the gates job (likely the on-box watchdog keeps the environment it started with) and prove on a box that a phase 6 job, the balloon hold and the download count as busy before the next pair. |
-| Call budget from first step | ⚠ open | Count the per-call budget from the first step of the stage, so a slow start cannot make every call a no-op. |
 | Serve prefix from live sequence | ⏸ parked | A holder serves only idle sequences and cache entries; a prefix held only by a running sequence answers gone. Serving it needs a snapshot of a running sequence cut to the key. |
 | Head's own replica fetches a prefix | ⏸ parked | The fetch hint rides the replica connection, which the head's own in-process replica lacks, so a request routed there always recomputes (reason target_in_process). |
 | Prefix fetch time on boxes | ⏸ parked | Time to first token of a fetched prefix against recompute on real boxes. scripts/phase6_prefix.py must change first: its fillers share the prefix (gone), its remote-holder mode targets the head's own replica, and the prompt must exceed 512 tokens. |
@@ -377,16 +387,19 @@ flowchart TB
 - `serving-parity-grammar`: Match llama-server's parser grammar
 - `memory-kv-host`: KV cache partly in RAM
 - `planner-ep-split`: Expert-parallel split on two GPUs
+- `serving-mtp-libllama`: MTP drafts through libllama
 
 **ci**
 
 - `bench-baseline-pin-refresh`: Move the baseline pin forward
-- `memory-tail-warm-replay`: Prefill-tail cache warm-up replay
+- `serving-kv-highwater-metric`: Metric of KV rows in use
+- `memory-prefetch-depth-replay`: Prefetch depth 1 against 2
+- `engine-fp8-kv-fa`: FP8 KV in flash attention
+- `ops-rebase-weekly-failing`: Weekly rebase job keeps failing
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
 - `planner-footprint-validator-gap`: Planner footprint against the validator
 - `engine-dense-amx`: Dense builder speed on AMX CPUs
 - `cluster-busy-pattern-phase6`: Phase 6 jobs count as busy
-- `cluster-call-budget-start`: Call budget from first step
 
 **box-later**
 
@@ -397,6 +410,10 @@ flowchart TB
 **cluster**
 
 - `cluster-second-cold-request-empty`: Second cold request through a split plan returns an empty stream
+
+**none**
+
+- `ops-engine-watch`: Script the engine version watch
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -436,16 +453,21 @@ Generated on 2026-12-21.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 3 done</summary>
+<details><summary><b>Dec 2026</b>: 8 done</summary>
 
 - `cluster-case-s-scout-keep`: Scout box kept as box a (✔ done · unrated). After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.
 - `cluster-fetch-check-early-stop`: Fetch check after early stop (✔ fixed). Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.
+- `cluster-call-budget-start`: Call budget from first step (✔ fixed). Count the per-call budget from the first step of the stage, so a slow start cannot make every call a no-op.
+- `memory-gpu-group-probe`: Time the GPU expert group (✔ done · unrated). A probe arm (not a timed arm) that runs each layer's VRAM expert group as a standalone synchronous graph and sums it, with vram_pair_share, testable on the CPU; the re-measure box carries it. It decides the ADR 0050 stage 2 reopen gate (at least 5 ms and 3% of the step at the planner's VRAM share).
+- `memory-overlap-study`: Study CPU and GPU expert overlap (✔ done · dead-end). Read-only study of Colibri v2.3 (CPU expert compute during the GPU step, prefetch beside the step), ik_llama.cpp #3060 (GPU and CPU overlap), SolidAttention (FAST 2026) and Janus; verdict whether to build ADR 0050 stage 2 (GPU group asynchronous, designed, built only on evidence) and what ADR 0054 arrival-order compute already covers.
+- `memory-tail-warm-replay`: Prefill-tail cache warm-up replay (✔ done · dead-end). Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change.
 - `ops-external-reads`: Read other inference engines (✔ done · unrated). Read-only studies of other engines (Surogate, InferSSD, Speedy, Kinetic, Basalt, QuixiInfer) for ideas, each ranked with the test and the ADR it would change.
   - Review of Strata and Unsloth inference engines, docs updated (2026-11-05)
   - Read-only study of Surogate (expert cache, multi-GPU, prefix cache) (2026-11-17)
   - InferSSD study notes (2026-11-19)
   - NanoQuant sub-1-bit quantization parked for Phase 9 (2026-11-19)
   - External reads notes (Speedy, Kinetic, Basalt, QuixiInfer) (2026-11-20)
+- `planner-kv-slot-prize`: KV against expert slots prize (✔ done · successful). Elastic KV is worth designing, mainly for 128K pools in F16 or Q8_0, while at 32K the cheaper Q8_0/Q4_0 format already returns most slots.
 
 </details>
 
@@ -928,12 +950,12 @@ Generated on 2026-12-21.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [engine - engine and builders](roadmap/tracks/engine.md): 23 nodes (14 done, 1 next, 1 blocked, 6 parked, 1 abandoned)
-- [memory - memory and streaming](roadmap/tracks/memory.md): 20 nodes (13 done, 2 next, 4 parked, 1 abandoned)
-- [planner - planner and cost model](roadmap/tracks/planner.md): 30 nodes (19 done, 4 next, 3 blocked, 4 parked)
+- [engine - engine and builders](roadmap/tracks/engine.md): 24 nodes (14 done, 2 next, 1 blocked, 6 parked, 1 abandoned)
+- [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (16 done, 2 next, 5 parked, 1 abandoned)
+- [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (20 done, 4 next, 4 blocked, 5 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
-- [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 1 next, 2 blocked, 7 parked)
-- [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 59 nodes (43 done, 3 next, 5 blocked, 7 parked, 1 abandoned)
-- [ops - operations](roadmap/tracks/ops.md): 16 nodes (14 done, 2 parked)
-- [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (38 done, 3 next, 1 blocked, 5 parked)
+- [serving - serving](roadmap/tracks/serving.md): 34 nodes (23 done, 3 next, 1 blocked, 7 parked)
+- [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 63 nodes (43 done, 3 next, 7 blocked, 9 parked, 1 abandoned)
+- [ops - operations](roadmap/tracks/ops.md): 18 nodes (14 done, 2 next, 2 parked)
+- [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (39 done, 2 next, 1 blocked, 5 parked)
 <!-- END GENERATED: tracks -->

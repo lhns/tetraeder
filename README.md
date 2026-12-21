@@ -64,7 +64,7 @@ Engines this repo builds on, measures against or reads for ideas. Versions are t
 
 | Engine | How we use it | Our version | Upstream on 2026-12-21 |
 |---|---|---|---|
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Vendored ggml and libllama (patch queue, `docs/sources.md`); baseline with its expert cache; behavior parity target | b12426 | b13559: MTP and DFlash2 drafting (milestones v1.1.0 and v1.2.0), `--moe-cache-fit` (#34318, merged 2026-12-17, after v1.2.0) |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Vendored ggml and libllama (patch queue, `docs/sources.md`); baseline with its expert cache; behavior parity target | b12426 | b13559: Qwen4 MTP, the DFlash2 fix and shared draft buffers (the drafting API itself is already at our pin), `--moe-cache-fit` (#34318, merged 2026-12-17, after v1.2.0) |
 | [ik_llama.cpp](https://github.com/ikawrakow/ik_llama.cpp) | CPU and hybrid baseline; source of the Q4_K/Q6_K AVX-512 kernel (via KTransformers) | b25c3fd2 (2026-11-01) | 316 commits later: MoE cache, MTP, new quants |
 | [KTransformers](https://github.com/kvcache-ai/ktransformers) | Baseline for big MoE on one GPU and a big-RAM CPU; kernel source | 0.7.2 | 0.7.2 (kernel breadth since) |
 | [Colibri](https://github.com/JustVugg/colibri) | Baseline for models larger than RAM | v2.1.0 | v2.4.0: CPU and GPU expert overlap, MTP and DFlash2 |
