@@ -41,3 +41,27 @@ The tree's `outcome` field stays for measured verdicts; these are priorities.
 | Remote prefix move | Parked with Case S | none |
 
 Order unchanged: the tail replay, then the prize replay on the same lane, then the baseline pin and its box.
+
+## Addendum 2026-12-21: what to take from other engines, tuned kernels, the open leads (advisor, delegated by the owner; the owner asked for both ratings)
+
+**Tuned kernels.** No kernel-plugin interface now; decision 1 stands.
+- A kernel fits per op, not per engine. Attention, norms and the router sit in VRAM, so a tuned kernel fits there as a ggml backend op; an expert kernel fits only if it reads our slot tensors in their GGUF formats. Strata's kernels read its own packs and cache index and replace its executor and plan, so they cannot sit under our tiering.
+- The seam exists: the patch queue (rule 8), with patch 0002 (the IQK kernel from KTransformers) as the precedent. The unit is one op, one format, one backend, keyed by quant format, never by model.
+- It does not move the bar today: none of Strata's four families is the 235B, and the one shared model, Qwen3.6-35B-A3B, runs through libllama here.
+- What could reopen it: the time shares of one beyond-RAM decode step. ADR 0045 point 4 already bounds read waits at 18% of the builder's decode in the measured regime, so compute is most of the step there; the re-measure box logs the full split (read wait, CPU expert, GPU expert, dense) from the ADR 0054 step parts. A large CPU expert share argues for the ik_llama.cpp CPU MoE kernels as format-keyed patches after the engine rebase.
+
+**What to take, ordered by upkeep:** through the pin first (free), then format-keyed patches (each is rebase work at every pin move; there are six), then ideas proven in replay; never per-model engines. Licenses are the owner's call (owner, 2026-12-21: "ignore the licenses. thats my responsibility"); copied code still gets its `docs/sources.md` row and keeps its copyright notice (rule 8), which records where code came from.
+
+| Source | Take | How | Priority |
+|---|---|---|---|
+| llama.cpp mainline | drafting, FP8 KV, new architectures, cache work on the libllama path | `engine-pin-refresh` | highest |
+| ik_llama.cpp | CPU MoE kernels for experts computed on the CPU; #3060 overlap | patch queue after the rebase | high if the CPU expert share is large |
+| llama.cpp #34318, #33698 | the picker's heuristics, pipelined direct I/O | read only: a baseline for the planner, ideas for the reader | medium |
+| Colibri v2.3 | CPU and GPU expert overlap | `memory-overlap-study` | high |
+| Strata | elastic KV, the EP split, its expert-cache policy | ideas; the cache policy in replay if the parity note specifies it | medium; kernels no |
+| MFlashKV | prefill-tail warm-up | `memory-tail-warm-replay` | running |
+| Mantiq, Magnitude | first-run calibration | `planner-first-run-calibration` | parked |
+| vLLM, SGLang, KTransformers, GPUStack | nothing new | baselines or references | none |
+| RustingStrata, Speedy, Unsloth Studio | nothing beyond ideas | RustingStrata's speed claim is unverified, Speedy is a Strata fork with per-model engines, Unsloth's tool-call repair idea is already taken | none |
+
+**The open leads, placed:** `memory-overlap-study` (high, next), `bench-colibri-repin` (high, after the baseline), `bench-planner-vs-manual` (high, after the pair), `memory-prefetch-depth-replay` (medium, next on the replay lane), `memory-prefix-disk-measure` (medium-low, parked; the code read first), `bench-inferssd-pair`, `planner-first-run-calibration`, `bench-gpustack-baseline` (low, parked), `ops-engine-watch` (low, next). The Strata re-pin rides `serving-mtp-libllama`'s judged pairing.
