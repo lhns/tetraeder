@@ -320,8 +320,8 @@ jobs:
         with:
           cuda: "12.8.1"
           method: network
-          # Linux apt names: cuBLAS ships as libcublas-*, not cuda-cublas-*.
-          sub-packages: ${{ runner.os == 'Windows' && '["nvcc", "cudart", "cublas", "cublas_dev", "visual_studio_integration", "thrust"]' || '["nvcc", "cudart-dev", "cccl"]' }}
+          # Linux apt names: cuBLAS ships as libcublas-*, not cuda-cublas-*. nvml-dev: ggml-cuda.cu includes nvml.h since b13489.
+          sub-packages: ${{ runner.os == 'Windows' && '["nvcc", "cudart", "cublas", "cublas_dev", "visual_studio_integration", "thrust", "nvml_dev"]' || '["nvcc", "cudart-dev", "cccl", "nvml-dev"]' }}
           non-cuda-sub-packages: ${{ runner.os == 'Windows' && '[]' || '["libcublas", "libcublas-dev"]' }}
       # Windows: the Visual Studio generator does not see the CUDA toolset installed by the action; Ninja in an
       # MSVC developer shell finds nvcc through CUDA_PATH.

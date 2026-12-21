@@ -39,7 +39,7 @@ index 53d39d249..01ce05428 100644
  
 +#ifdef GGML_CPU_IQK_MM
 +        // iqk AVX-512 VNNI GEMV for one row per expert (decode), Q4_K and Q6_K; see iqk/README
-+        if (cne1 == 1 && !params->use_ref && (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q6_K) &&
++        if (cne1 == 1 && dst->type == GGML_TYPE_F32 && !params->use_ref && (type == GGML_TYPE_Q4_K || type == GGML_TYPE_Q6_K) &&
 +            vec_dot_type == GGML_TYPE_Q8_K && src1->type != vec_dot_type &&
 +            nb01 == ggml_row_size(type, ne00) && ggml_cpu_iqk_mm_enabled()) {
 +            const struct mmid_row_mapping rm = MMID_MATRIX_ROW(cur_a, 0);
