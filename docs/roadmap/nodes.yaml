@@ -607,20 +607,21 @@ nodes:
   title: Study CPU and GPU expert overlap
   track: memory
   kind: experiment
-  state: next
-  outcome: unrated
+  state: done
+  outcome: dead-end
   evidence:
+  - docs/notes/overlap-study.md
   - docs/adr/0095-direction-after-landscape-20261221.md
   - docs/notes/external-reads.md
   - docs/notes/mflashkv-study.md
-  verdict_quote: ''
+  verdict_quote: 'do not build ADR 0050 stage 2 as designed: the GPU expert group is about 2 to 8 ms per decode token (1 to 3%), below the 5 ms gate; stage 2 would hide under 1 ms before about 2 ms of extra graph cost'
   headline: ''
   depends_on:
   - ops-external-reads
   replaced_by: []
   lane: none
-  start: ''
-  end: ''
+  start: '2026-12-21'
+  end: '2026-12-21'
   folded: []
   overview: false
   plain: 'Read-only study of Colibri v2.3 (CPU expert compute during the GPU step, prefetch beside the step), ik_llama.cpp #3060 (GPU and CPU overlap), SolidAttention (FAST 2026) and Janus; verdict whether to build ADR 0050 stage 2 (GPU group asynchronous, designed, built only on evidence) and what ADR 0054 arrival-order compute already covers.'
@@ -794,6 +795,27 @@ nodes:
   overview: false
   plain: 'A script of gh api tag and release reads for the engines in the README table, so the Upstream column and docs/notes/external-reads.md stay current.'
   notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low.'
+- id: memory-gpu-group-probe
+  title: Time the GPU expert group
+  track: memory
+  kind: tooling
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/notes/overlap-study.md
+  - docs/adr/0050-decode-levers-overlap-low-bit-kv-frequency-tiers.md
+  verdict_quote: ''
+  headline: 'StepProfile has no GPU expert field and the ADR 0050 probe TETRAEDER_EXIT_TIME_GPU_GROUP was never built, so the GPU expert share of a decode step is only inferred (about 2 to 8 ms of 200)'
+  depends_on:
+  - memory-overlap-study
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'A probe arm (not a timed arm) that runs each layer''s VRAM expert group as a standalone synchronous graph and sums it, with vram_pair_share, testable on the CPU; the re-measure box carries it. It decides the ADR 0050 stage 2 reopen gate (at least 5 ms and 3% of the step at the planner''s VRAM share).'
+  notes: 'ADR 0050 addendum and ADR 0095 correction 2026-12-21 (advisor, delegated by the owner). Small; build before the re-measure box if a lane is free, else that box logs only the cross-checks.'
 - id: memory-tail-warm-replay
   title: Prefill-tail cache warm-up replay
   track: memory
@@ -900,7 +922,7 @@ nodes:
   folded: []
   overview: false
   plain: 'Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold.'
-  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step (read wait, CPU expert compute, GPU expert compute, dense) from the tetraeder.moe.layer.duration parts of ADR 0054, which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine.'
+  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step: read wait, cpu_ready and cpu_landed from the ADR 0054 parts, the CPU part of CPU segments, the per-layer GPU time at two VRAM shares, and the GPU expert group from memory-gpu-group-probe if it is built in time (corrected 2026-12-21: no existing field gives it), which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine.'
 
 - id: engine-pin-b12426
   title: Move to llama.cpp b12426
