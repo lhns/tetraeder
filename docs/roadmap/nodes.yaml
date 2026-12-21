@@ -5418,19 +5418,21 @@ nodes:
   title: Call budget from first step
   track: cluster
   kind: defect
-  state: next
+  state: done
   outcome: unrated
   evidence:
+  - tests/test_phase6_exit_s_reap.py
+  - docs/box-driver.md
   - scripts/phase6_exit_s.sh
   - bench/results/phase6-exit-s-20261201n/README.md
-  verdict_quote: ''
+  verdict_quote: 'CI 50727813175 green with test_the_call_budget_counts_from_the_first_step_not_from_the_script_start run in the Linux suite (1099 passed, 3 unrelated skips)'
   headline: 'P6_CALL_BUDGET_S counts from the driver start, which takes about 55 s on the local machine, so at 50 s a stage call returns before its first step'
   depends_on:
   - cluster-case-s-reap-proof
   replaced_by: []
   lane: ci
-  start: ''
-  end: ''
+  start: '2026-12-21'
+  end: '2026-12-21'
   folded: []
   overview: false
   plain: 'Count the per-call budget from the first step of the stage, so a slow start cannot make every call a no-op.'
