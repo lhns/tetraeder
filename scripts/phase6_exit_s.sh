@@ -193,14 +193,15 @@ mkdir -p "$jr"
 budget="${P6_CALL_BUDGET_S:-}"
 [ -n "$budget" ] || { if [ "$LOOPBACK" = 1 ]; then budget=0; else budget=50; fi; }
 export P6_CALL_BUDGET_S="$budget"
-if [ "$budget" != 0 ]; then
-  P6_DEADLINE="${P6_DEADLINE:-$(($(date +%s) + budget))}" # a nested dry run keeps its caller's deadline
-  export P6_DEADLINE
-fi
+# The budget counts from the first step of the stage, not from the script start: sourcing and session checks can take about 55 s on the
+# local Windows machine, which once left no time for a step (tree node cluster-call-budget-start). A nested dry run keeps its caller's deadline.
+# P6_SLOW_START_S (tests) sleeps here, as a slow start would.
+[ -z "${P6_SLOW_START_S:-}" ] || sleep "$P6_SLOW_START_S"
+clock() { [ "$budget" = 0 ] || [ -n "${P6_DEADLINE:-}" ] || { P6_DEADLINE=$(($(date +%s) + budget)); export P6_DEADLINE; }; }
 job_poll_s="${P6_POLL_S:-30}"
 cur_stage=""
 step_id=""
-late() { [ "$budget" != 0 ] && [ "$(date +%s)" -ge "$P6_DEADLINE" ]; }
+late() { clock; [ "$budget" != 0 ] && [ "$(date +%s)" -ge "$P6_DEADLINE" ]; }
 yield_now() { say "P6_RUNNING stage=$cur_stage at $1: call the same STAGES again"; exit "$RUNNING"; }
 killpoint() { if [ -n "${P6_KILL_AT:-}" ] && [ "$P6_KILL_AT" = "$1" ]; then say "P6_KILL_AT $1"; kill -9 $$; fi; }
 todo() { # todo ID: true when step ID of this stage has not finished yet; yields first when the call budget is spent
@@ -236,6 +237,7 @@ job_wait() { # job_wait NODE TAG REGEX MAX_S [keep|-] [LOG]: the job's done line
   else
     [ -s "$jr/t0-$n-$tag" ] || die "job $tag on node $n was never started"
     t_loc=$(awk '{ print $2 }' "$jr/t0-$n-$tag")
+    clock
     while :; do
       if [ "$budget" = 0 ]; then
         if [ "$LOOPBACK" = 1 ]; then w=2; else w=500; fi
