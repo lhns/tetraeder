@@ -289,6 +289,8 @@ flowchart TB
 | KV cache partly in RAM | ○ next | Contexts too long for VRAM run with part of the KV in host memory, first through libllama's --no-kv-offload, then by putting chosen layers' KV and attention on the CPU in the own builders (ADR 0084, Proposed). |
 | Stream expert misses during prefill | ⏸ parked | During a long prefill, missed experts are read through the I/O service and computed as they land, instead of read synchronously on the main thread (ADR 0038 follow-up, amends 0054). |
 | Per-expert formats by tier | ⏸ parked | Expert slots carry their own weight format, so hot experts stay at high precision in VRAM and cold ones are smaller in RAM or on disk (m1-open item 10). |
+| KV against expert slots prize | ○ next | Offline, no box. For Qwen3-235B on a 24 GB and a 48 GB card, how many VRAM expert slots per layer the planner gives up to the shared KV pool at 4K, 32K and 128K pool rows, for each KV format (F16, Q8_0, Q8_0/Q4_0); then replay the saved routing trace at the full-reservation slot count against the short-context one. Threshold, written before the run: at least 10% fewer decode synchronous miss bytes at short context, else planner-elastic-kv is parked. Weighted by context-depth shares from the Claude Code request log if it gives them (only the shares are committed). |
+| KV takes slots as context grows | ⛔ blocked | A static, validated plan with a band table (KV rows in use to VRAM slots per layer), every band checked by the validator (rule 5); slots go to KV as rows grow and return only when no sequence is live; each band priced by the cost model against a lower-bit KV format, with no fixed order between fewer slots and fewer bits (plan feature 3). |
 | Planner, cost model and search | ✔ done · very-successful | Phase 3a: the planner enumerates candidate placements, prices each with a cost model calibrated on the machine, and explains, diffs and answers what-if questions. |
 | Cost model, version 2 | ✔ done · successful ⚠ | Version 2 prices experts, the output head, all-reduce latency and pipelined prefill separately; on a two-GPU rehearsal every candidate came within the 15% the Phase 5 test allows. |
 | Price decode at measured clocks | ✔ done · successful | A GPU kept partly idle by a layer split runs at a lower clock than one GPU alone, so the 30B four-way layer split decodes slower than predicted wherever the single GPU boosts; the cost model has to price decode at the clock each layout actually gets. |
@@ -381,6 +383,7 @@ flowchart TB
 **ci**
 
 - `bench-baseline-pin-refresh`: Move the baseline pin forward
+- `planner-kv-slot-prize`: KV against expert slots prize
 - `memory-tail-warm-replay`: Prefill-tail cache warm-up replay
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
 - `planner-footprint-validator-gap`: Planner footprint against the validator
@@ -930,7 +933,7 @@ Each track has its own page with its tree, node table and per-node details.
 
 - [engine - engine and builders](roadmap/tracks/engine.md): 23 nodes (14 done, 1 next, 1 blocked, 6 parked, 1 abandoned)
 - [memory - memory and streaming](roadmap/tracks/memory.md): 20 nodes (13 done, 2 next, 4 parked, 1 abandoned)
-- [planner - planner and cost model](roadmap/tracks/planner.md): 30 nodes (19 done, 4 next, 3 blocked, 4 parked)
+- [planner - planner and cost model](roadmap/tracks/planner.md): 32 nodes (19 done, 5 next, 4 blocked, 4 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
 - [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 1 next, 2 blocked, 7 parked)
 - [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 59 nodes (43 done, 3 next, 5 blocked, 7 parked, 1 abandoned)

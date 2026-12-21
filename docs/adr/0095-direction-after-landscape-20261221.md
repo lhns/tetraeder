@@ -22,3 +22,22 @@ Status: Accepted (advisor, delegated by the owner 2026-12-21; the owner's go-ahe
 - The engine rebase (ggml 1.3.0, `llama_batch_ext`, six patches) is scoped read-only first and built only after the re-measure; MTP through libllama follows it.
 - Multi-node work stops except the two defect fixes, which run when a CI lane is free.
 - The survey's "proposed direction" section is superseded by this ADR where they differ.
+
+## Addendum 2026-12-21: KV cache items rated (advisor, delegated by the owner; the owner asked for the rating)
+
+The tree's `outcome` field stays for measured verdicts; these are priorities.
+
+| Item | Rating | Action |
+|---|---|---|
+| KV against expert slots (capacity, growth, elastic KV) | High, unproven: the one KV item that is a placement decision; beyond RAM every slot given to KV becomes disk reads | `planner-kv-slot-prize` offline, then `planner-elastic-kv` |
+| Low-bit KV formats, `--kv auto` | High, cheap: built, unmeasured; halving KV bytes is the cheapest way to win slots back | a format axis of the prize replay |
+| KV in host RAM (`memory-kv-host`) | Medium: the same trade one tier down, and host KV costs RAM slots (node b's RAM cache was 54.70 of 56.98 GB at cut 44) | folded into the elastic design |
+| Prefix disk tier (`--cache-disk`) | Medium-low: built, unmeasured | check its restore prices load against recompute like `cluster-remote-kv`; measure on a later session |
+| Prefix reuse | Done: TTFT median 0.93 to 0.94, p90 0.84 | none |
+| Layout, chunked against paged | Done: paged refuted at its threshold (ADR 0067) | not reopened |
+| KV read bandwidth at long context | Low for the niche: beyond-RAM decode is disk-bound, in-VRAM kernels are ggml's | none |
+| 3 to 4 bit KV codecs (TurboQuant) | Watch: an own codec is patch-queue work this ADR rules out | take it from ggml if it lands |
+| Live KV on NVMe (MFlashKV style) | Parked: dense attention reads the whole cache each step | only for sparse-attention models |
+| Remote prefix move | Parked with Case S | none |
+
+Order unchanged: the tail replay, then the prize replay on the same lane, then the baseline pin and its box.

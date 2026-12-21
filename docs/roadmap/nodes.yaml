@@ -559,6 +559,50 @@ nodes:
   folded: []
   overview: false
   plain: 'Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec.'
+- id: planner-kv-slot-prize
+  title: KV against expert slots prize
+  track: planner
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - crates/planner/src/candidate.rs
+  verdict_quote: ''
+  headline: 'the planner reserves the full context of KV (kv bytes per token per layer times n_ctx, candidate.rs:182) before it places expert slots; beyond RAM every slot given to KV becomes disk reads'
+  depends_on:
+  - memory-kv-auto
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Offline, no box. For Qwen3-235B on a 24 GB and a 48 GB card, how many VRAM expert slots per layer the planner gives up to the shared KV pool at 4K, 32K and 128K pool rows, for each KV format (F16, Q8_0, Q8_0/Q4_0); then replay the saved routing trace at the full-reservation slot count against the short-context one. Threshold, written before the run: at least 10% fewer decode synchronous miss bytes at short context, else planner-elastic-kv is parked. Weighted by context-depth shares from the Claude Code request log if it gives them (only the shares are committed).'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). The KV pool is one set of rows shared by all sequences (crates/model/src/qwen3.rs:131, crates/engine/src/config.rs:161), so the axis is pool rows, not sequences. Runs on the warm lane right after memory-tail-warm-replay.'
+- id: planner-elastic-kv
+  title: KV takes slots as context grows
+  track: planner
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/strata-parity.md
+  verdict_quote: ''
+  headline: 'Strata gives expert-cache slots back as the KV grows (--kv-grow); our plan sizes the KV for the full context up front'
+  depends_on:
+  - planner-kv-slot-prize
+  - bench-moe-cache-fit-pair
+  - planner-validator-per-layer-sizes
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'A static, validated plan with a band table (KV rows in use to VRAM slots per layer), every band checked by the validator (rule 5); slots go to KV as rows grow and return only when no sequence is live; each band priced by the cost model against a lower-bit KV format, with no fixed order between fewer slots and fewer bits (plan feature 3).'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Design ADR (read-only) may start once the prize passes; the build waits for all three prerequisites, not for engine-pin-refresh. The ADR revisits ADR 0084 (memory-kv-host, the same trade one tier down) and must answer whether a slot arena can release VRAM to the KV pool without a reload; if not, drain-and-restart per band with its reload cost priced. Judged on one box, band plan against full reservation: a win at short context and level within the noise band at full context; it rides the next 235B session, never a download of its own.'
 - id: memory-tail-warm-replay
   title: Prefill-tail cache warm-up replay
   track: memory
