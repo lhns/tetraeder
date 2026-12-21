@@ -286,6 +286,38 @@ fn cpu_pool_pause_is_exact_and_counts_pauses() {
     assert!(on.cpu_pool_pauses() > 0, "no pause was issued");
 }
 
+/// hardware: cpu. The GPU-group probe (ADR 0050 addendum 2026-12-21; the CPU backend stands in
+/// for the GPU) runs the VRAM expert group of each decode layer step as a graph of its own: the
+/// profile field is nonzero and counts pairs when some experts are in the VRAM tier, zero when
+/// the probe is off, and the logits are bitwise those of the run without it.
+#[test]
+fn cpu_gpu_group_probe_times_the_vram_group_and_changes_no_logits() {
+    let path = fixture();
+    let mut off = load(&path, &opts(12, true));
+    let want = sequence(&mut off);
+    let p = off.profile();
+    assert_eq!(p.gpu_group, std::time::Duration::ZERO);
+    assert_eq!((p.gpu_group_pairs, p.gpu_group_graphs), (0, 0));
+    assert!(p.cpu_pairs > 0, "the fixture must stream some experts");
+    let o = LoadOptions {
+        time_gpu_group: true,
+        ..opts(12, true)
+    };
+    let mut on = load(&path, &o);
+    assert_bitwise(&want, &sequence(&mut on), "gpu group probe");
+    let p = on.profile();
+    assert!(
+        p.gpu_group > std::time::Duration::ZERO,
+        "no group was timed"
+    );
+    assert!(p.gpu_group_compute <= p.gpu_group);
+    assert!(p.gpu_group_pairs > 0 && p.gpu_group_graphs > 0);
+    // Decode steps only: the pairs of the decode steps cannot exceed N_DECODE x 2 sequences.
+    let layers = on.hparams().n_layer as u64;
+    let nu = on.hparams().n_expert_used as u64;
+    assert!(p.gpu_group_pairs <= 2 * N_DECODE as u64 * layers * nu);
+}
+
 /// hardware: cpu. A prefetch depth other than 1 or 2 is refused at load.
 #[test]
 fn cpu_invalid_prefetch_depth_is_rejected() {

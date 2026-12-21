@@ -186,6 +186,27 @@ fn cpu_service_decode_is_bitwise_equal_to_reader() {
     }
 }
 
+/// hardware: cpu. The GPU-group probe (`time_gpu_group`, ADR 0050 addendum 2026-12-21) under
+/// overlap, where pending groups come from reads in flight, keeps the logits and times the group.
+#[test]
+fn cpu_gpu_group_probe_under_overlap_is_bitwise_equal() {
+    let path = fixture();
+    let base = Cfg {
+        depth: 2,
+        ..Cfg::SERIAL
+    };
+    let want = sequence(&mut load(&path, CPU, base.overlap()));
+    let o = LoadOptions {
+        time_gpu_group: true,
+        ..opts(CPU, base.overlap())
+    };
+    let mut m = Qwen3Moe::load(&path, &o).unwrap();
+    assert_bitwise(&want, &sequence(&mut m), "overlap with the probe");
+    let p = m.take_profile();
+    assert!(p.gpu_group > Duration::ZERO && p.gpu_group_pairs > 0);
+    assert!(p.cpu_ready + p.cpu_landed > Duration::ZERO, "overlap ran");
+}
+
 /// hardware: cpu. Computing the CPU experts as they land gives the logits of the serial path,
 /// with prefetch depth 1 and 2 and with prefetch off (every miss is then an urgent read).
 #[test]
