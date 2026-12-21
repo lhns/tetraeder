@@ -25,7 +25,7 @@ flowchart TB
     engine_exit_segment_harness["✔ Exit segment harness"]
     engine_avx_drift_skip>"✔ AVX drift skip in<br/>spec tests"]
     engine_fp8_kv_fa["○ FP8 KV in flash<br/>attention"]
-    engine_pin_refresh["⛔ Refresh the<br/>llama.cpp engine pin"]
+    engine_pin_refresh["○ Refresh the<br/>llama.cpp engine pin"]
     engine_backend_parity["⏸ Builders on HIP,<br/>Vulkan and Metal"]
     engine_glm_builder["⏸ Own GLM graph<br/>builder"]
     engine_deepseek_builder["⏸ Own DeepSeek graph<br/>builder"]
@@ -85,8 +85,7 @@ flowchart TB
     class engine_moe_builder,engine_cpu_threadpool,engine_cuda_graphs,engine_kt_gap,engine_isa_dispatch,engine_iqk_kernels,engine_decode_dispatch,engine_dense_builder,engine_gpu_tolerance,engine_pin_b12426,engine_exit_segment_harness unrated
     class engine_overflow_passes dead
     class engine_cpu_poll vsucc
-    class engine_fp8_kv_fa,engine_dense_amx next
-    class engine_pin_refresh blocked
+    class engine_fp8_kv_fa,engine_pin_refresh,engine_dense_amx next
     class engine_backend_parity,engine_glm_builder,engine_deepseek_builder,engine_bitnet_builder,engine_qwen35moe_builder,engine_one_graph_per_token parked
 ```
 <!-- END GENERATED: track-engine -->
@@ -109,7 +108,7 @@ flowchart TB
 | `engine-dense-builder` | Own Qwen3 dense builder | feature | none | done | unrated | 2026-11-14 | 2026-11-16 | engine-moe-builder |  |  |  | docs/adr/0066-own-qwen3-dense-builder.md; docs/adr/0072-dense-builder-cpu-weights-in-extra-buffer-types.md |
 | `engine-gpu-tolerance` | GPU parity anchored on libllama | feature | none | done | unrated | 2026-11-15 | 2026-11-17 |  |  |  |  | docs/adr/0071-gpu-logit-tolerance-relative-anchored-to-libllama.md |
 | `engine-fp8-kv-fa` | FP8 KV in flash attention | feature | ci | next | unrated |  |  | memory-kv-auto |  |  | the CUDA FP8 E4M3 KV kernels are at the pin, but GGML_CUDA_FA_QUANTS in build.rs lists only q4_0, q8_0, f16, bf16 and q8_0-q4_0 | crates/ggml-sys/build.rs; docs/adr/0095-direction-after-landscape-20261221.md |
-| `engine-pin-refresh` | Refresh the llama.cpp engine pin | feature | ci | blocked | unrated |  |  | bench-baseline-pin-refresh |  |  | three of six patches are upstream at b13489, 0002 needs a guard, none of the 316 API names we use changed; the cost is the patch queue, re-recorded goldens and two parity boxes | docs/notes/external-reads.md; vendor/PIN; docs/adr/0095-direction-after-landscape-20261221.md; docs/adr/0096-engine-pin-refresh-scope.md |
+| `engine-pin-refresh` | Refresh the llama.cpp engine pin | feature | ci | next | unrated |  |  | bench-baseline-pin-refresh |  |  | three of six patches are upstream at b13489, 0002 needs a guard, none of the 316 API names we use changed; the cost is the patch queue, re-recorded goldens and two parity boxes | docs/notes/external-reads.md; vendor/PIN; docs/adr/0095-direction-after-landscape-20261221.md; docs/adr/0096-engine-pin-refresh-scope.md |
 | `engine-pin-b12426` | Move to llama.cpp b12426 | feature | none | done | unrated | 2026-11-16 | 2026-11-18 | bench-pin-ab |  |  |  | docs/adr/0073-engine-pin-b12426.md; vendor/PIN |
 | `engine-avx-drift-skip` | AVX drift skip in spec tests | defect | ci | done | unrated | 2026-11-26 | 2026-11-27 |  |  |  | K-quant drift skipped on every 256-bit AVX tier | docs/adr/0073-engine-pin-b12426.md; crates/scheduler/tests/spec_builder.rs |
 | `engine-backend-parity` | Builders on HIP, Vulkan and Metal | feature | none | parked | unrated |  |  | engine-dense-builder, engine-moe-builder |  |  |  |  |

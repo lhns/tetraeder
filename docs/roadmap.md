@@ -274,7 +274,7 @@ flowchart TB
 | Own Qwen3 MoE graph builder | ✔ done · unrated | Tetraeder builds the compute graph of the Qwen3 mixture-of-experts (MoE) model itself in Rust, one segment per MoE layer, so it can place and stream experts on its own. |
 | CPU polling set from quota | ✔ done · very-successful | Rented boxes limit CPU time by a container quota; busy-polling worker threads burned that quota and got throttled. Turning polling off under a quota removed the throttling and sped up decode. |
 | FP8 KV in flash attention | ○ next | Add f8_e4m3-f8_e4m3 to the flash-attention KV formats the build compiles, with a parity test, so FP8 KV is a fourth format for --kv auto and the KV prize; independent of the engine rebase. |
-| Refresh the llama.cpp engine pin | ⛔ blocked | Move the engine pin (vendor/PIN commit) to b13489, the baseline tag: drop patches 0001, 0003 and 0004 (upstream as #34492, #32378, #33618), guard 0002 for BF16 output (#33024), keep 0005 and 0006, re-record the greedy goldens on both OSes, and run GPU parity on two boxes (one GPU on an AVX-512 host, two GPUs); never during a judged session. |
+| Refresh the llama.cpp engine pin | ○ next | Move the engine pin (vendor/PIN commit) to b13489, the baseline tag: drop patches 0001, 0003 and 0004 (upstream as #34492, #32378, #33618), guard 0002 for BF16 output (#33024), keep 0005 and 0006, re-record the greedy goldens on both OSes, and run GPU parity on two boxes (one GPU on an AVX-512 host, two GPUs); never during a judged session. |
 | Builders on HIP, Vulkan and Metal | ⏸ parked | The own graph builders run on AMD (HIP), Vulkan and Apple (Metal) GPUs, with parity tests per backend; this is also when mixed GPU vendors in one setup arrive (plan features 14 and Phase 8). |
 | Own GLM graph builder | ⏸ parked | An own graph builder for the GLM model family, with parity against libllama (plan.md, Phase 8). |
 | Own DeepSeek graph builder | ⏸ parked | An own graph builder for DeepSeek-style MoE models, with a KV cache shaped for their compressed attention (MLA, multi-head latent attention) (plan.md, Phase 8). |
@@ -327,12 +327,11 @@ flowchart TB
 | Low-bit copy drafts for itself | ⏸ parked | A low-bit copy of the same model drafts tokens and the full model checks them, so output is unchanged at a speed between the two (plan feature 52). |
 | MTP drafts through libllama | ○ next | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). |
 | Admit longest prefix hit first | ⏸ parked | When several requests wait, admit first the one with the longest cached prefix (idea from QuixiInfer). |
-| Move the baseline pin forward | ○ next | Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec. |
-| Re-pin Colibri to v2.4 | ⛔ blocked | Move the Colibri baseline from v2.1.0 to v2.4.0 after checking it still runs the Qwen3-235B GGUF and that the bump needs no image rebuild; it rides the 235B session only if the stage budget fits. |
+| Re-pin Colibri to v2.4 | ○ next | Move the Colibri baseline from v2.1.0 to v2.4.0 after checking it still runs the Qwen3-235B GGUF and that the bump needs no image rebuild; it rides the 235B session only if the stage budget fits. |
 | Pair against InferSSD | ⏸ parked | A beyond-RAM pairing against InferSSD, after checking it runs our model. |
 | GPUStack as cluster baseline | ⏸ parked | When multi-node resumes, a well-tuned GPUStack setup over the same machines as the manual-cluster baseline for the planner across hosts. |
 | Planner against manual on one box | ⛔ blocked | The niche claim on one box: the planner pick against llama.cpp --moe-cache-fit and a hand-tuned setup on mixed single-box configs (GPU count, VRAM, RAM, disk), worst pair counted. |
-| Pair against llama.cpp moe-cache-fit | ⛔ blocked | Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold. |
+| Pair against llama.cpp moe-cache-fit | ○ next | Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold. |
 | Phase 2 exit: model beyond RAM | ✔ done · successful ⚠ | Qwen3-235B, larger than the box's RAM, against the best tuned baselines: the builder passed the Phase 2 exit at decode parity with KTransformers. |
 | Tuned llama.cpp cache beat builder | ✔ fixed | The Phase 2 verdict never measured llama.cpp's own expert cache (--moe-cache-mib) as a baseline; once added, and after M1 was first declared on 2026-11-10, the cache tuned to share 0.95 led the builder, so the Phase 2 verdict's point 1 reopened and M1 waited for new sessions. |
 | Builder beats llama.cpp expert cache | ✔ done · very-successful | M1 point 1: the builder against llama.cpp's expert cache at its best share, in clean paired sessions on two hosts; many attempts were void (OOM, slow disk, co-tenants, thrash). |
@@ -391,15 +390,20 @@ flowchart TB
 
 **ci**
 
-- `bench-baseline-pin-refresh`: Move the baseline pin forward
 - `serving-kv-highwater-metric`: Metric of KV rows in use
+- `bench-colibri-repin`: Re-pin Colibri to v2.4
 - `memory-prefetch-depth-replay`: Prefetch depth 1 against 2
 - `engine-fp8-kv-fa`: FP8 KV in flash attention
 - `ops-rebase-weekly-failing`: Weekly rebase job keeps failing
+- `engine-pin-refresh`: Refresh the llama.cpp engine pin
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
 - `planner-footprint-validator-gap`: Planner footprint against the validator
 - `engine-dense-amx`: Dense builder speed on AMX CPUs
 - `cluster-busy-pattern-phase6`: Phase 6 jobs count as busy
+
+**box**
+
+- `bench-moe-cache-fit-pair`: Pair against llama.cpp moe-cache-fit
 
 **box-later**
 
@@ -453,10 +457,11 @@ Generated on 2026-12-21.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 8 done</summary>
+<details><summary><b>Dec 2026</b>: 9 done</summary>
 
 - `cluster-case-s-scout-keep`: Scout box kept as box a (✔ done · unrated). After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.
 - `cluster-fetch-check-early-stop`: Fetch check after early stop (✔ fixed). Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.
+- `bench-baseline-pin-refresh`: Move the baseline pin forward (✔ done · unrated). Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec.
 - `cluster-call-budget-start`: Call budget from first step (✔ fixed). Count the per-call budget from the first step of the stage, so a slow start cannot make every call a no-op.
 - `memory-gpu-group-probe`: Time the GPU expert group (✔ done · unrated). A probe arm (not a timed arm) that runs each layer's VRAM expert group as a standalone synchronous graph and sums it, with vram_pair_share, testable on the CPU; the re-measure box carries it. It decides the ADR 0050 stage 2 reopen gate (at least 5 ms and 3% of the step at the planner's VRAM share).
 - `memory-overlap-study`: Study CPU and GPU expert overlap (✔ done · dead-end). Read-only study of Colibri v2.3 (CPU expert compute during the GPU step, prefetch beside the step), ik_llama.cpp #3060 (GPU and CPU overlap), SolidAttention (FAST 2026) and Janus; verdict whether to build ADR 0050 stage 2 (GPU group asynchronous, designed, built only on evidence) and what ADR 0054 arrival-order compute already covers.
@@ -950,12 +955,12 @@ Generated on 2026-12-21.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [engine - engine and builders](roadmap/tracks/engine.md): 24 nodes (14 done, 2 next, 1 blocked, 6 parked, 1 abandoned)
+- [engine - engine and builders](roadmap/tracks/engine.md): 24 nodes (14 done, 3 next, 6 parked, 1 abandoned)
 - [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (16 done, 2 next, 5 parked, 1 abandoned)
 - [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (20 done, 4 next, 4 blocked, 5 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
 - [serving - serving](roadmap/tracks/serving.md): 34 nodes (23 done, 3 next, 1 blocked, 7 parked)
-- [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 63 nodes (43 done, 3 next, 7 blocked, 9 parked, 1 abandoned)
+- [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 63 nodes (44 done, 4 next, 5 blocked, 9 parked, 1 abandoned)
 - [ops - operations](roadmap/tracks/ops.md): 18 nodes (14 done, 2 next, 2 parked)
 - [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (39 done, 2 next, 1 blocked, 5 parked)
 <!-- END GENERATED: tracks -->
