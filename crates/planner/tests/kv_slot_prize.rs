@@ -53,7 +53,10 @@ fn vram_slots_by_pool_rows_card_and_kv_format() {
     // A smaller format never gives fewer slots.
     for gib in CARDS_GIB {
         for r in ROWS {
-            let s: Vec<u32> = FORMATS.iter().map(|&(_, kv)| slots(&layout, gib, kv, r)).collect();
+            let s: Vec<u32> = FORMATS
+                .iter()
+                .map(|&(_, kv)| slots(&layout, gib, kv, r))
+                .collect();
             assert!(s.windows(2).all(|w| w[0] <= w[1]), "{gib} {r}");
         }
     }
