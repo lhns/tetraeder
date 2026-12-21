@@ -17,7 +17,7 @@ confidence = 0.95
 seed = 20261115
 
 [pins]
-llama_cpp = "fc504f91d8cfdfcd9b0fedcf14600fd2b0e63420"   # vendor/PIN baseline_commit, built at /opt/llama.cpp-baseline
+llama_cpp = "0c93da0d76cbbb62489684e048407cfeff73bd31"   # vendor/PIN baseline_commit (b13435; b12426 until 2026-12-21), built at /opt/llama.cpp-baseline
 ik_llama_cpp = "b25c3fd2c6d7e407c3a104a413d0211fe2c7a88e" # vendor/PIN ik_commit
 tetraeder = "HEAD"
 

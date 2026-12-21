@@ -42,7 +42,7 @@ rounds="${ROUNDS:-3}"
 probe_rounds="${PROBE_ROUNDS:-2}"
 models_dir="$root/.hf_cache"
 tet="$root/target/release/tetraeder"
-baseline_bin="${BASELINE_BIN:-/opt/llama.cpp-baseline/bin/llama-server}"
+baseline_bin="${BASELINE_BIN:-/opt/llama.cpp/bin/llama-server}"
 venv=/root/gwvenv
 py="${PY:-$venv/bin/python}"
 ctx="${CTX:-32768}"
@@ -122,7 +122,7 @@ build() {
   case "$CUDA_ENV_STATUS" in ok | ok_preload) say "cuda: $CUDA_ENV_STATUS" ;; *) die "no cuda ($CUDA_ENV_STATUS)" ;; esac
   bash scripts/ensure_patches.sh 8>&- || die "patch queue failed"
   say "vendor/PIN: $(tr '\n' ' ' < vendor/PIN)"
-  say "baseline: $("$baseline_bin" --version 2>&1 | head -3 | tr '\n' ' ') | $(cat /opt/llama.cpp-baseline/PIN 2> /dev/null | tr '\n' ' ')"
+  say "baseline: $("$baseline_bin" --version 2>&1 | head -3 | tr '\n' ' ') | $(cat /opt/llama.cpp/PIN 2> /dev/null | tr '\n' ' ')"
   timeout -k 30 50m cargo build --release -p tetraeder --features cuda 8>&- || die "build failed"
   if [ ! -x "$py" ] || ! "$py" -c 'import httpx, tomllib' 2> /dev/null; then
     # the box image has python3 without ensurepip (no venv module): fetch uv then
@@ -242,7 +242,7 @@ summary() {
   GW_HOST="$(hostname)" GW_COMMIT="${COMMIT:-$(git rev-parse HEAD 2> /dev/null)}" GW_THREADS="$threads" \
     GW_GPU="$(nvidia-smi --query-gpu=name,driver_version,clocks.sm,clocks.max.sm,clocks.mem,memory.total --format=csv,noheader 2> /dev/null)" \
     GW_BASELINE="$("$baseline_bin" --version 2>&1 | head -3 | tr '\n' ' ')" GW_PIN="$(tr '\n' ' ' < vendor/PIN)" \
-    GW_BPIN="$(cat /opt/llama.cpp-baseline/PIN 2> /dev/null | tr '\n' ' ')" GW_QUOTA="$(bash scripts/cpu_quota.sh 2> /dev/null)" \
+    GW_BPIN="$(cat /opt/llama.cpp/PIN 2> /dev/null | tr '\n' ' ')" GW_QUOTA="$(bash scripts/cpu_quota.sh 2> /dev/null)" \
     GW_VAST="${VAST_CONTAINERLABEL:-} ${CONTAINER_ID:-}" GW_OUT="$out" python3 - << 'EOF'
 import json, os
 e = os.environ

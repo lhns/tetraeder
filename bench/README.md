@@ -31,7 +31,7 @@ A gate whose candidate is a Tetraeder build must also produce the reference outp
 
 Exit-run baseline from Colibri (pinned v2.1.0, `qwen36` engine reads the Qwen3 MoE GGUF in place): `scripts/colibri_build.sh`, then `scripts/colibri_exit.sh <first-shard> <threads> <ram-bytes> <out.json> [deep|short]`. It is not wired into `scripts/exit_run.sh`; its JSON has its own shape (prefill and decode tok/s from the engine's TTFT and total time).
 
-llama.cpp expert cache with a CPU share of the misses (#30966; baseline build in `/opt/llama.cpp-baseline`, `baseline_commit` in `vendor/PIN`): `scripts/llamacpp_cache.sh` runs one llama-server and measures decode tok/s after a 32K prefill. `scripts/exit_run.sh` calls it in stages `llamacpp-cache` and `llamacpp-cache-repeat` (shares from `CPU_SHARES`). `scripts/moe_cache_tune.sh` runs llama.cpp's tuner on the 30B (`TUNE=1` in `scripts/c_session.sh`).
+llama.cpp expert cache with a CPU share of the misses (#30966; baseline build in `/opt/llama.cpp-baseline`, `baseline_commit` in `vendor/PIN`, b13435 since 2026-12-21; the b12426 build of the engine pin is `/opt/llama.cpp`): `scripts/llamacpp_cache.sh` runs one llama-server and measures decode tok/s after a 32K prefill. `scripts/exit_run.sh` calls it in stages `llamacpp-cache` and `llamacpp-cache-repeat` (shares from `CPU_SHARES`). `scripts/moe_cache_tune.sh` runs llama.cpp's tuner on the 30B (`TUNE=1` in `scripts/c_session.sh`). `--moe-cache-fit` (#34318) runs as stage `llamacpp-cache-fit`, the b12426 cache as `llamacpp-cache-anchor`, and `scripts/moe_cache_fit_smoke.sh` checks the picker on the 30B first (docs/sessions.md, "Beyond-RAM pairing").
 
 ## Claude Code against both servers
 

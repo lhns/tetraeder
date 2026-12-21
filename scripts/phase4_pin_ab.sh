@@ -43,7 +43,7 @@ rounds="${ROUNDS:-2}"
 pin_old="${PIN_OLD:-d2e8696d5bfd40d84614bba42e81ae9d76e494bd}"
 models_dir="$root/${TETRAEDER_MODELS_DIR:-.hf_cache}"
 tet="$root/target/release/tetraeder"
-bin_a="${BASELINE_BIN:-/opt/llama.cpp-baseline/bin/llama-server}"
+bin_a="${BASELINE_BIN:-/opt/llama.cpp/bin/llama-server}"
 bin_b=/root/pinab/bin/llama-server-b11976
 venv=/root/gwvenv
 py="${PY:-$venv/bin/python}"
@@ -224,7 +224,7 @@ env_json() {
   nvidia-smi -q -d CLOCK,PERFORMANCE > "$out/nvidia-smi-clock-performance.txt" 2>&1
   GW_OUT="$out" GW_THREADS="$threads" GW_QUOTA="$(bash scripts/cpu_quota.sh 2> /dev/null)" \
     GW_A="$("$bin_a" --version 2>&1 | head -3 | tr '\n' ' ')" GW_B="$("$bin_b" --version 2>&1 | head -3 | tr '\n' ' ')" \
-    GW_PIN_A="$(cat /opt/llama.cpp-baseline/PIN 2> /dev/null)" GW_VENDOR="$(git -C vendor/llama.cpp rev-parse HEAD 2> /dev/null)" \
+    GW_PIN_A="$(cat /opt/llama.cpp/PIN 2> /dev/null)" GW_VENDOR="$(git -C vendor/llama.cpp rev-parse HEAD 2> /dev/null)" \
     GW_COMMIT="$(git rev-parse HEAD 2> /dev/null)" GW_HOST="$(hostname)" GW_VARIANT="q8b=${VARIANT[q8b]} q30b=${VARIANT[q30b]}" \
     GW_GPU="$(nvidia-smi --query-gpu=name,driver_version,clocks.sm,clocks.max.sm,clocks.mem,clocks_throttle_reasons.active,memory.total --format=csv,noheader 2> /dev/null)" \
     GW_VAST="${VAST_CONTAINERLABEL:-} ${CONTAINER_ID:-}" "$py" - << 'EOF'
@@ -305,7 +305,7 @@ EOF
 
 main() {
   say "phase4_pin_ab start (threads=$threads models=\"$models\" rounds=$rounds budget=${BUDGET_MIN:-90} min) out=$out"
-  say "baseline: $("$bin_a" --version 2>&1 | head -2 | tr '\n' ' ') $(cat /opt/llama.cpp-baseline/PIN 2> /dev/null)"
+  say "baseline: $("$bin_a" --version 2>&1 | head -2 | tr '\n' ' ') $(cat /opt/llama.cpp/PIN 2> /dev/null)"
   say "STAGE build"
   build
   say "STAGE build-b11976 (elapsed $(elapsed_min) min)"

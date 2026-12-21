@@ -14,7 +14,8 @@ ARG CUDA_ARCHS="86;89;90;120"
 # ik_llama.cpp compiles many more CUDA kernels: for all four archs the image build ran past 3 h on the CI runner.
 # The boxes are RTX 3090 (taxameter.toml offers), so that baseline is built for Ampere only.
 ARG IK_CUDA_ARCHS="86"
-# The llama.cpp baseline build (a commit after the MoE cache, #30966) is Ampere only for the same reason.
+# The llama.cpp baseline build (b13435 and later: MoE cache #30966 reworked, --moe-cache-fit #34318) is Ampere only for the
+# same reason.
 ARG BASELINE_CUDA_ARCHS="86"
 
 # Our Rust builds on a box use the native ISA ggml (ADR 0052 addendum 2026-11-09): one CPU variant instead of 14, so a
@@ -96,9 +97,11 @@ RUN test -n "${IK_COMMIT}" && \
     echo "commit=${IK_COMMIT}" > /opt/ik_llama/PIN && \
     sccache --show-stats && rm -rf /tmp/ik_llama.cpp
 
-# llama.cpp baseline (baseline_commit in vendor/PIN): a newer commit with the GPU expert cache and CPU share of misses
-# (llama-server --moe-cache-mib, --moe-cache-cpu-share), only for the exit pairing. The engine, ggml-sys and parity
-# stay on the pin above. Tools only, plus the cache tuner and its docs, in /opt/llama.cpp-baseline (not on PATH).
+# llama.cpp baseline (baseline_commit in vendor/PIN): a newer commit than the engine pin with the GPU expert cache, CPU share
+# of misses and the picker (llama-server --moe-cache-mib, --moe-cache-cpu-share, --moe-cache-fit), and the llama-bench
+# comparator of the box scripts. The engine, ggml-sys and parity stay on the pin above, whose own llama-server and
+# llama-bench stay in /opt/llama.cpp/bin (the b12426 anchor arm, same cache as before the baseline moved). Tools only, plus
+# the cache tuner and its docs, in /opt/llama.cpp-baseline (not on PATH).
 RUN test -n "${LLAMA_BASELINE_COMMIT}" && \
     git init /tmp/llama.cpp-baseline && cd /tmp/llama.cpp-baseline && \
     git remote add origin https://github.com/ggml-org/llama.cpp && \

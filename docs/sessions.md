@@ -96,6 +96,25 @@ Traffic is 0.013 to 0.026 USD/GB (Vast `inet_down_cost`, tracks seen so far); bo
 
 **Result.** Phase 2 decode clause: builder `main-prefetch` and `main-repeat` decode at least KTransformers' and the llama.cpp cache's, with the two builder/KT ratios as the noise band (the bar is paired ratios only, never absolute tok/s across boxes). Read the gap stages with the table in ADR 0045, "Diagnosing the KTransformers decode gap". Commit the JSONs and update ADR 0045 and `docs/m1-open.md` item 1.
 
+## Beyond-RAM pairing at the refreshed baseline (ADR 0095, node `bench-moe-cache-fit-pair`)
+
+Not run yet. The earlier larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache (ADR 0045); the baseline build is now b13435 (`vendor/PIN` `baseline_tag`), whose `--moe-cache-fit` (#34318) picks the cache arguments itself.
+
+**Arms** (same box, 235B Q4_K_M, same prompt tokens, `STAGES` opt in; each with a `-repeat`, interleaved like the other pairs):
+
+| Stage | Build | Arguments |
+|---|---|---|
+| `main-overlap` / `main-prefetch` | the builder | as in B1 |
+| `llamacpp-cache-fit` | `/opt/llama.cpp-baseline` (b13435) | `--moe-cache-fit` and `-t` only; the picker chooses placement, cache size, load mode, ubatch and batch (`MOE_CACHE_FIT=1`); its log block and "same as" line are in the result JSON (`moe_cache_fit`) |
+| `llamacpp-cache` | `/opt/llama.cpp-baseline` (b13435) | hand-tuned: the stage's existing arguments (`-cmoe`, the tuner's `--moe-cache-mib` and share from `moe-tune`, `-lm`, `-ub`); this is the stage that was already there, now on the new build |
+| `llamacpp-cache-anchor` | `/opt/llama.cpp` (b12426, the engine pin build, unpatched) | the same arguments and tuner pick as `llamacpp-cache`; reproduces the old cache the earlier ratios used |
+
+Order: `moe-tune` first (its pick feeds `llamacpp-cache` and the anchor), then `main-prefetch`, `llamacpp-cache-fit`, `llamacpp-cache`, `llamacpp-cache-anchor`, then the repeats. `llamacpp-cache-dio` (`-lm dio`) stays available for the hand-tuned arm. Check `prompt.fnv1a64` equals the builder's and `cotenant_ok` before reading a pair.
+
+**Smoke before the download.** `uv run taxameter run --id <id> scripts/moe_cache_fit_smoke.sh` runs the fit arm on Qwen3-30B-A3B Q4_K_M (18.6 GB; the script fetches it) with a widened `-fitt` margin so the model does not fit and gets a cache, then runs the picker's own "same as" command line as a hand arm. About 10 min, exit 0 only if both runs are ok and a cache was picked. It writes `bench/results/<date>/moe-cache-fit-smoke/summary.json`. It checks that the picker runs in `llama-server` (the PR did not test it there), not speed.
+
+**Bar** (ADR 0095, set before any box): the worst of the pairs builder over `llamacpp-cache-fit`, over `llamacpp-cache` and over `llamacpp-cache-anchor` at or above 1.0 beyond the noise band, and the beyond-RAM claim stands. Any of them below 1.0 beyond the band reopens ADR 0095. A pair with `cotenant_ok` false, a missing `moe_cache_fit.applied` (the picker picked nothing) or a different `prompt.fnv1a64` is not a pair. The picker reads available RAM from `/proc/meminfo` and the cgroup, so it sees this script's balloon as the limit; the thread count is given with `-t` because it counts host CPUs, not the container quota.
+
 ## B1b: lever stages on a second 235B box (`b1b-levers`)
 
 **Box.** As B1. **Launch.** `$T run --id <id> scripts/session.sh --env SESSION=b1b-levers`. `--env B1_STAGES="..."` replaces the stage list (both B1 profiles; `exit_run.sh` runs them in the order of the list, once each; unset, in its code order; `DRY_RUN=1 STAGES="..." bash scripts/exit_run.sh` prints the sequence). After the 2026-11-10 verdict (low-bit KV failed the old absolute kv-quality bounds, since replaced by the excess-over-floor gate; the decode margin over KTransformers was within noise) the lever run swaps the kv stages for two more KTransformers pairs: `B1_STAGES="smoke disk-curve main-prefetch main-iosvc main-overlap trace ktransformers main-repeat main-overlap-repeat ktransformers-repeat"`. Stage `moe-tune` (about 45 min, `TUNE_MIN` 40) runs llama.cpp's cache tuner on the 235B under the balloon with the cache capped at the builder's VRAM slot bytes; a later `llamacpp-cache` in the same results directory runs the tuner's cache size and share instead of `CPU_SHARES`.
