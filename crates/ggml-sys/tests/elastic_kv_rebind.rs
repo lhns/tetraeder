@@ -691,9 +691,7 @@ fn cpu_card_too_small_is_an_error() {
         cap: 300 * 1024,
         live: Rc::clone(&live),
     };
-    let err = run(&cfg, &cpu, &mem, &live, &mut Report::default())
-        .err()
-        .expect("must not fit");
+    let err = run(&cfg, &cpu, &mem, &live, &mut Report::default()).expect_err("must not fit");
     assert!(err.contains("do not fit"), "{err}");
 }
 
