@@ -182,19 +182,21 @@ nodes:
   outcome: unrated
   evidence:
   - docs/notes/external-reads.md
+  - docs/notes/landscape-20261221.md
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: none
   start: '2026-11-05'
-  end: '2026-11-20'
+  end: '2026-12-21'
   folded:
   - Review of Strata and Unsloth inference engines, docs updated (2026-11-05, session record)
   - Read-only study of Surogate (expert cache, multi-GPU, prefix cache) (2026-11-17, commit 6325416704, commit 93bc2a9f15, commit 2f04b14898)
   - InferSSD study notes (2026-11-19, commit 6ec88d18b0, commit 9b0d7b0b5a, commit 7b69981d5d, commit 6788ac4efb)
   - NanoQuant sub-1-bit quantization parked for Phase 9 (2026-11-19, session record)
   - External reads notes (Speedy, Kinetic, Basalt, QuixiInfer) (2026-11-20, commit 8fecfc2a37, commit 2248d2e04a, commit db28821add, commit 70f2d43cc4)
+  - Landscape survey and what changed in llama.cpp, ik_llama.cpp, KTransformers, Colibri, Strata since our pins; Mantiq, GPUStack, QEngine read (2026-12-21, docs/notes/landscape-20261221.md)
   overview: false
   plain: Read-only studies of other engines (Surogate, InferSSD, Speedy, Kinetic, Basalt, QuixiInfer) for ideas, each ranked with the test and the ADR it would change.
 - id: ops-owner-caps
@@ -537,6 +539,46 @@ nodes:
   - MoE multi-seq GPU test anchored on libllama gap (ADR 0071) (2026-11-17, commit 22c27c72ac, commit a0e714a537, commit 784dd809cb, commit e9630c9c51)
   overview: false
   plain: GPU logits never match the CPU bit for bit; the parity tests now allow the gap libllama itself shows between CUDA and CPU, relative to the logit scale.
+- id: engine-pin-refresh-v1-2
+  title: Refresh llama.cpp pin to v1.2
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/notes/external-reads.md
+  - vendor/PIN
+  verdict_quote: ''
+  headline: 'the pin b12426 is 1133 commits behind b13559 (v1.2.0, ggml 1.3.0): drafting, the reworked MoE cache and `--moe-cache-fit` are upstream, and 35 deprecated functions and the old llama_batch are gone'
+  depends_on:
+  - engine-pin-b12426
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Move the engine and baseline pins to llama.cpp v1.2.0 or later and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline.'
+  notes: 'From the 2026-12-21 read (advisor, delegated by the owner 2026-12-21: its own node, not run during a judged session).'
+- id: bench-moe-cache-fit-pair
+  title: Pair against llama.cpp moe-cache-fit
+  track: bench
+  kind: experiment
+  state: blocked
+  outcome: unrated
+  evidence:
+  - docs/notes/external-reads.md
+  verdict_quote: ''
+  headline: 'our larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache; llama.cpp now picks its cache arguments itself (--moe-cache-fit, #34318) with pipelined direct I/O and pinned experts'
+  depends_on:
+  - engine-pin-refresh-v1-2
+  replaced_by: []
+  lane: box
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold.'
 - id: engine-pin-b12426
   title: Move to llama.cpp b12426
   track: engine
@@ -3972,12 +4014,13 @@ nodes:
   title: MTP drafts through libllama
   track: serving
   kind: feature
-  state: next
+  state: blocked
   outcome: unrated
   evidence: []
   verdict_quote: ''
   headline: ''
   depends_on:
+  - engine-pin-refresh-v1-2
   - bench-strata-q36
   replaced_by: []
   lane: local
@@ -3986,7 +4029,7 @@ nodes:
   folded: []
   overview: false
   plain: Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23).
-  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts.'
+  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Since early December 2026 llama.cpp mainline has MTP for qwen35 (#29143) and Qwen4 (#33702) and DFlash2 for Qwen4 (#33695), with draft buffers shared with the target (#34202), so after engine-pin-refresh-v1-2 this is mostly wiring (docs/notes/external-reads.md, 2026-12-21).'
 - id: ops-review-group-d
   title: Review group D and the fixes
   track: ops

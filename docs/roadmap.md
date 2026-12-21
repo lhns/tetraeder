@@ -273,6 +273,7 @@ flowchart TB
 | Engine core on libllama | ✔ done · successful | Phase 1: Rust drives llama.cpp's library (libllama) for dense models; the exit test asks for prompt and generation speed within 5% of llama.cpp. |
 | Own Qwen3 MoE graph builder | ✔ done · unrated | Tetraeder builds the compute graph of the Qwen3 mixture-of-experts (MoE) model itself in Rust, one segment per MoE layer, so it can place and stream experts on its own. |
 | CPU polling set from quota | ✔ done · very-successful | Rented boxes limit CPU time by a container quota; busy-polling worker threads burned that quota and got throttled. Turning polling off under a quota removed the throttling and sped up decode. |
+| Refresh llama.cpp pin to v1.2 | ○ next | Move the engine and baseline pins to llama.cpp v1.2.0 or later and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline. |
 | Builders on HIP, Vulkan and Metal | ⏸ parked | The own graph builders run on AMD (HIP), Vulkan and Apple (Metal) GPUs, with parity tests per backend; this is also when mixed GPU vendors in one setup arrive (plan features 14 and Phase 8). |
 | Own GLM graph builder | ⏸ parked | An own graph builder for the GLM model family, with parity against libllama (plan.md, Phase 8). |
 | Own DeepSeek graph builder | ⏸ parked | An own graph builder for DeepSeek-style MoE models, with a KV cache shaped for their compressed attention (MLA, multi-head latent attention) (plan.md, Phase 8). |
@@ -318,8 +319,9 @@ flowchart TB
 | Owner decides on more drafter kinds | ⛔ blocked | From the rerun, the owner decides whether more drafter kinds (MTP heads, a low-bit copy) are worth building, and whether ADR 0043 is Accepted. |
 | Drafts from built-in MTP heads | ⏸ parked | Models that ship extra prediction layers (MTP, multi-token prediction) draft their own next tokens for speculative decoding (plan feature 27). |
 | Low-bit copy drafts for itself | ⏸ parked | A low-bit copy of the same model drafts tokens and the full model checks them, so output is unchanged at a speed between the two (plan feature 52). |
-| MTP drafts through libllama | ○ next | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). |
+| MTP drafts through libllama | ⛔ blocked | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). |
 | Admit longest prefix hit first | ⏸ parked | When several requests wait, admit first the one with the longest cached prefix (idea from QuixiInfer). |
+| Pair against llama.cpp moe-cache-fit | ⛔ blocked | Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold. |
 | Phase 2 exit: model beyond RAM | ✔ done · successful ⚠ | Qwen3-235B, larger than the box's RAM, against the best tuned baselines: the builder passed the Phase 2 exit at decode parity with KTransformers. |
 | Tuned llama.cpp cache beat builder | ✔ fixed | The Phase 2 verdict never measured llama.cpp's own expert cache (--moe-cache-mib) as a baseline; once added, and after M1 was first declared on 2026-11-10, the cache tuned to share 0.95 led the builder, so the Phase 2 verdict's point 1 reopened and M1 waited for new sessions. |
 | Builder beats llama.cpp expert cache | ✔ done · very-successful | M1 point 1: the builder against llama.cpp's expert cache at its best share, in clean paired sessions on two hosts; many attempts were void (OOM, slow disk, co-tenants, thrash). |
@@ -373,10 +375,10 @@ flowchart TB
 - `serving-parity-grammar`: Match llama-server's parser grammar
 - `memory-kv-host`: KV cache partly in RAM
 - `planner-ep-split`: Expert-parallel split on two GPUs
-- `serving-mtp-libllama`: MTP drafts through libllama
 
 **ci**
 
+- `engine-pin-refresh-v1-2`: Refresh llama.cpp pin to v1.2
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
 - `planner-footprint-validator-gap`: Planner footprint against the validator
 - `engine-dense-amx`: Dense builder speed on AMX CPUs
@@ -426,20 +428,26 @@ _The queue is empty._
 <!-- BEGIN GENERATED: timeline -->
 [The timeline](roadmap/timeline.md) shows every dated node as a bar from its start to its end.
 
-Generated on 2026-12-01.
+Generated on 2026-12-21.
 <!-- END GENERATED: timeline -->
 
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 2 done</summary>
+<details><summary><b>Dec 2026</b>: 3 done</summary>
 
 - `cluster-case-s-scout-keep`: Scout box kept as box a (✔ done · unrated). After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.
 - `cluster-fetch-check-early-stop`: Fetch check after early stop (✔ fixed). Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.
+- `ops-external-reads`: Read other inference engines (✔ done · unrated). Read-only studies of other engines (Surogate, InferSSD, Speedy, Kinetic, Basalt, QuixiInfer) for ideas, each ranked with the test and the ADR it would change.
+  - Review of Strata and Unsloth inference engines, docs updated (2026-11-05)
+  - Read-only study of Surogate (expert cache, multi-GPU, prefix cache) (2026-11-17)
+  - InferSSD study notes (2026-11-19)
+  - NanoQuant sub-1-bit quantization parked for Phase 9 (2026-11-19)
+  - External reads notes (Speedy, Kinetic, Basalt, QuixiInfer) (2026-11-20)
 
 </details>
 
-<details><summary><b>Nov 2026</b>: 164 done, 3 abandoned</summary>
+<details><summary><b>Nov 2026</b>: 163 done, 3 abandoned</summary>
 
 - `engine-overflow-passes`: Extra passes for overflow experts (↷ superseded). When a token needs more experts than there are GPU slots, run extra exact passes; bitwise correct, but replaced two days later by expert pair groups.
   - Exact overflow passes (ADR 0034) (2026-11-01)
@@ -779,12 +787,6 @@ Generated on 2026-12-01.
   - Docs audit: documents brought to current state (2026-11-19)
   - Tech tree config and generated pages (2026-11-20)
   - AGENTS local-file rules and worktree gc (2026-11-20)
-- `ops-external-reads`: Read other inference engines (✔ done · unrated). Read-only studies of other engines (Surogate, InferSSD, Speedy, Kinetic, Basalt, QuixiInfer) for ideas, each ranked with the test and the ADR it would change.
-  - Review of Strata and Unsloth inference engines, docs updated (2026-11-05)
-  - Read-only study of Surogate (expert cache, multi-GPU, prefix cache) (2026-11-17)
-  - InferSSD study notes (2026-11-19)
-  - NanoQuant sub-1-bit quantization parked for Phase 9 (2026-11-19)
-  - External reads notes (Speedy, Kinetic, Basalt, QuixiInfer) (2026-11-20)
 - `ops-owner-v4a-cap`: One dearer box for verdict (✔ done · n/a). The only usable four-GPU host so far (20210) throttles one GPU, so the owner allowed one four-GPU verdict box (V4a) elsewhere at up to 1.70 USD/h, run alone. Never used; 20210 was re-admitted on 2026-11-21 and ran V4a at the standard cap.
   - Phase 5 notes and owner cap for V4a (2026-11-20)
 - `ops-taxameter`: Rented GPU box tool (✔ done · unrated). taxameter is the project's own tool to rent and drive Vast.ai GPU boxes: price and age caps, several boxes per project, multi-GPU offers, key redaction.
@@ -924,12 +926,12 @@ Generated on 2026-12-01.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [engine - engine and builders](roadmap/tracks/engine.md): 22 nodes (14 done, 1 next, 6 parked, 1 abandoned)
+- [engine - engine and builders](roadmap/tracks/engine.md): 23 nodes (14 done, 2 next, 6 parked, 1 abandoned)
 - [memory - memory and streaming](roadmap/tracks/memory.md): 19 nodes (13 done, 1 next, 4 parked, 1 abandoned)
 - [planner - planner and cost model](roadmap/tracks/planner.md): 30 nodes (19 done, 4 next, 3 blocked, 4 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
-- [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 2 next, 1 blocked, 7 parked)
-- [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 57 nodes (43 done, 3 next, 4 blocked, 6 parked, 1 abandoned)
+- [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 1 next, 2 blocked, 7 parked)
+- [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 58 nodes (43 done, 3 next, 5 blocked, 6 parked, 1 abandoned)
 - [ops - operations](roadmap/tracks/ops.md): 16 nodes (14 done, 2 parked)
 - [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (38 done, 3 next, 1 blocked, 5 parked)
 <!-- END GENERATED: tracks -->

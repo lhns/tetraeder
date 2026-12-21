@@ -46,6 +46,7 @@ flowchart TB
     bench_phase6_serve_node_state>"✔ phase6_box.sh serve<br/>lacks --node-state"]
     bench_phase6_loopback_f_flake>"✔ Case F loopback<br/>fault timing flake"]
     bench_phase6_exit_s("✔ Phase 6 exit Case S,<br/>judged")
+    bench_moe_cache_fit_pair[/"⛔ Pair against<br/>llama.cpp moe-cache-<br/>fit"/]
     bench_30b_c4_gap[/"○ 30B concurrency-4<br/>gap"/]
     bench_phase8_exit("⏸ Phase 8 exit: parity<br/>per backend")
     bench_phase9_exit("⏸ Phase 9 exit:<br/>feature tests")
@@ -98,17 +99,18 @@ flowchart TB
     bench_phase6_rehearsal_2 ~~~ bench_phase6_serve_node_state
     bench_phase6_exit_f ~~~ bench_phase6_loopback_f_flake
     bench_phase6_clock_offset ~~~ bench_phase6_exit_s
-    bench_phase6_serve_node_state ~~~ bench_30b_c4_gap
-    bench_phase6_loopback_f_flake ~~~ bench_phase8_exit
-    bench_phase6_exit_s ~~~ bench_phase9_exit
+    bench_phase6_serve_node_state ~~~ bench_moe_cache_fit_pair
+    bench_phase6_loopback_f_flake ~~~ bench_30b_c4_gap
+    bench_phase6_exit_s ~~~ bench_phase8_exit
+    bench_moe_cache_fit_pair ~~~ bench_phase9_exit
     bench_30b_c4_gap ~~~ bench_spec_rerun
     bench_phase8_exit ~~~ bench_magnitude_q36
     bench_phase9_exit ~~~ bench_strata_pairing
     bench_spec_rerun ~~~ bench_d1_session
     bench_magnitude_q36 ~~~ bench_open_records
     bench_strata_pairing ~~~ bench_phase6_exit_s_2
-    bench_d1_session ~~~ bench_phase6_exit_s_2
-    bench_open_records ~~~ bench_phase6_exit
+    bench_d1_session ~~~ bench_phase6_exit
+    bench_open_records ~~~ bench_phase7_exit
     bench_phase6_exit_s_2 ~~~ bench_phase7_exit
     bench_harness --> bench_phase2_exit
     bench_phase2_exit -.-> bench_defect_tuned_cache
@@ -142,7 +144,7 @@ flowchart TB
     bench_strata_q36 --> bench_magnitude_q36
     bench_ttft --> bench_open_records
     bench_phase6_exit_s_2 --> bench_phase6_exit
-    linkStyle 54,65 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 55,66 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -163,9 +165,9 @@ flowchart TB
     class bench_d2a_rerun,bench_d2a_probe,bench_d2a_30b,bench_regression_gate,bench_235b_segment_confirm,bench_phase6_exit_s mixed
     class bench_v4b_verdict dead
     class bench_235b_stream_predict bad
+    class bench_moe_cache_fit_pair,bench_phase6_exit,bench_phase7_exit blocked
     class bench_30b_c4_gap,bench_magnitude_q36,bench_phase6_exit_s_2 next
     class bench_phase8_exit,bench_phase9_exit,bench_spec_rerun,bench_strata_pairing,bench_d1_session,bench_open_records parked
-    class bench_phase6_exit,bench_phase7_exit blocked
 ```
 <!-- END GENERATED: track-bench -->
 
@@ -174,6 +176,7 @@ flowchart TB
 <!-- BEGIN GENERATED: table-bench -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `bench-moe-cache-fit-pair` | Pair against llama.cpp moe-cache-fit | experiment | box | blocked | unrated |  |  | engine-pin-refresh-v1-2 |  |  | our larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache; llama.cpp now picks its cache arguments itself (--moe-cache-fit, #34318) with pipelined direct I/O and pinned experts | docs/notes/external-reads.md |
 | `bench-harness` | Paired benchmark harness, baselines | tooling | none | done | unrated | 2026-10-30 | 2026-11-15 | ops-foundations |  |  |  | docs/testing.md; docs/adr/0058-decode-io-attribution.md |
 | `bench-noise-bands` | Measured noise bands per GPU | tooling | none | done | unrated | 2026-11-09 | 2026-11-11 | bench-harness |  |  |  | docs/testing.md |
 | `bench-phase2-exit` | Phase 2 exit: model beyond RAM | session | none | done | successful | 2026-11-02 | 2026-11-10 | memory-prefetch, memory-pair-groups, bench-harness |  | bench-defect-tuned-cache |  | docs/adr/0045-phase2-exit-verdict.md; bench/results/20261102/README.md; bench/results/20261103/README.md |
@@ -236,6 +239,7 @@ flowchart TB
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
+| `bench-moe-cache-fit-pair` | Pair against llama.cpp moe-cache-fit |  | our larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache; llama.cpp now picks its cache arguments itself (--moe-cache-fit, #34318) with pipelined direct I/O and pinned experts | Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold. |  |  |  |  |  |
 | `bench-harness` | Paired benchmark harness, baselines |  |  | Runs Tetraeder and baseline engines (llama.cpp with its expert cache, ik_llama.cpp, KTransformers, Colibri) in interleaved pairs on one box with the same threads, quality gate and decode I/O attribution. |  |  |  |  |  |
 | `bench-noise-bands` | Measured noise bands per GPU |  |  | Same-engine A/A pairs measure how much a GPU class varies run to run; verdicts and regressions are judged beyond that band. |  |  |  |  |  |
 | `bench-phase2-exit` | Phase 2 exit: model beyond RAM | ADR 0045: Phase 2 exit verdict (pass; decode parity with KTransformers on the 91.6 GB box) |  | Qwen3-235B, larger than the box's RAM, against the best tuned baselines: the builder passed the Phase 2 exit at decode parity with KTransformers. |  |  |  |  |  |
