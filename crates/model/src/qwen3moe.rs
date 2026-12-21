@@ -107,6 +107,14 @@ pub struct StepProfile {
     /// The part of `cpu_pairs` computed inside segment graphs, as opposed to group graphs and
     /// overlap groups (ADR 0064, step 0).
     pub seg_pairs: u64,
+    /// The `time_gpu_group` probe, decode steps only: wall time of the compute-tier (VRAM)
+    /// expert group graphs run standalone (build, alloc and compute), the `sched.compute` part of
+    /// it, the routed pairs they computed and their count. `gpu_group_pairs` and `cpu_pairs`
+    /// give the VRAM pair share of the same steps. All zero with the probe off.
+    pub gpu_group: Duration,
+    pub gpu_group_compute: Duration,
+    pub gpu_group_pairs: u64,
+    pub gpu_group_graphs: u64,
 }
 
 /// One buffer the builder owns (ADR 0037).
@@ -241,6 +249,11 @@ pub struct LoadOptions {
     /// soon: before a GPU-only segment and before waiting on expert reads (ADR 0061 addendum).
     /// Off by default; the logits do not change.
     pub pool_pause: bool,
+    /// Probe (ADR 0050 addendum 2026-12-21): in decode steps with `MissPolicy::Cpu`, run each
+    /// layer's compute-tier (VRAM) expert group as a graph of its own, synchronously, and add its
+    /// wall time to [`StepProfile::gpu_group`]. A layer step whose experts are all resident also
+    /// runs the group once on the side, for the timing only. Slower; the logits do not change.
+    pub time_gpu_group: bool,
     /// Compute threads of CPU graphs while a prefetch read is in flight (at most the full
     /// count, which the threadpool keeps). `None`: the full count.
     pub prefetch_threads: Option<usize>,
@@ -315,6 +328,7 @@ impl std::fmt::Debug for LoadOptions {
             .field("prefetch_depth", &self.prefetch_depth)
             .field("cpu_poll", &self.cpu_poll)
             .field("pool_pause", &self.pool_pause)
+            .field("time_gpu_group", &self.time_gpu_group)
             .field("prefetch_threads", &self.prefetch_threads)
             .field("kv", &self.kv)
             .field("io", &self.io)
@@ -358,6 +372,7 @@ impl LoadOptions {
             prefetch_depth: 1,
             cpu_poll: None,
             pool_pause: false,
+            time_gpu_group: false,
             prefetch_threads: None,
             kv: KvFormat::default(),
             overlap: false,
@@ -573,6 +588,7 @@ pub struct Qwen3Moe {
     prefetch_threads: Option<i32>,
     cpu_poll: CpuPoll,
     pool_pause: bool,
+    time_gpu_group: bool,
     /// Pauses already reported to telemetry.
     pauses_reported: u64,
     /// Pair groups may run on a GPU backend (the primary is not the CPU).
@@ -820,6 +836,7 @@ impl Qwen3Moe {
                 .map(|t| (t as i32).clamp(1, cpu_threads)),
             cpu_poll,
             pool_pause: opts.pool_pause,
+            time_gpu_group: opts.time_gpu_group,
             pauses_reported: 0,
             gpu: !opts_primary_is_cpu,
             op_offload: opts.op_offload,
@@ -931,6 +948,7 @@ impl Qwen3Moe {
             prefetch_threads: None,
             cpu_poll,
             pool_pause: false,
+            time_gpu_group: false,
             pauses_reported: 0,
             gpu: false,
             op_offload: false,
@@ -2045,6 +2063,9 @@ impl Qwen3Moe {
                     .iter()
                     .filter(|&&e| !plan.compute.contains(&(e as u32)))
                     .count() as u64;
+                let cap_ram = group_cap(ExpertSrc::Ram, self.gpu, offload);
+                let cap_compute = group_cap(ExpertSrc::Compute, self.gpu, offload);
+                let probe = self.time_gpu_group && n == 1;
                 let overlapped = gate && plan.cpu.len() == 1;
                 if gate && !overlapped && !plan.cpu.is_empty() {
                     if self.pool_pause {
@@ -2067,10 +2088,17 @@ impl Qwen3Moe {
                 if plan.cpu.is_empty() {
                     let ids = map_ids(&chosen, &plan.compute, &plan.compute_slots);
                     slot.ids_map.get().set_i32(&ids)?;
+                    if probe && !plan.compute.is_empty() {
+                        // Timing only: the segment computes this layer through `ids_map`; the
+                        // group's rows in `acc` are never read.
+                        let pairs = group_pairs(&chosen, nu, &plan.compute, &plan.compute_slots);
+                        let groups = split_group(pairs, cap_compute);
+                        let splits = run_gpu_groups(&h, sched, layer, slot, &groups, &mut prof)?;
+                        self.max_splits = self.max_splits.max(splits);
+                        self.group_graphs_run += groups.len() as u64;
+                    }
                     continue;
                 }
-                let cap_ram = group_cap(ExpertSrc::Ram, self.gpu, offload);
-                let cap_compute = group_cap(ExpertSrc::Compute, self.gpu, offload);
                 if overlapped {
                     let chunk = &plan.cpu[0];
                     let staged = match early {
@@ -2126,11 +2154,18 @@ impl Qwen3Moe {
                     }
                     if !plan.compute.is_empty() {
                         let pairs = group_pairs(&chosen, nu, &plan.compute, &plan.compute_slots);
-                        for pairs in split_group(pairs, cap_compute) {
-                            pending.push(PendingGroup {
+                        let groups = split_group(pairs, cap_compute);
+                        if probe {
+                            let splits =
+                                run_gpu_groups(&h, sched, layer, slot, &groups, &mut prof)?;
+                            self.max_splits = self.max_splits.max(splits);
+                            self.groups_run += groups.len() as u64;
+                            self.group_graphs_run += groups.len() as u64;
+                        } else {
+                            pending.extend(groups.into_iter().map(|pairs| PendingGroup {
                                 src: ExpertSrc::Compute,
                                 pairs,
-                            });
+                            }));
                         }
                     }
                     continue;
@@ -2161,11 +2196,17 @@ impl Qwen3Moe {
                 }
                 if !plan.compute.is_empty() {
                     let pairs = group_pairs(&chosen, nu, &plan.compute, &plan.compute_slots);
-                    for pairs in split_group(pairs, cap_compute) {
-                        pending.push(PendingGroup {
+                    let groups = split_group(pairs, cap_compute);
+                    if probe {
+                        let splits = run_gpu_groups(&h, sched, layer, slot, &groups, &mut prof)?;
+                        self.max_splits = self.max_splits.max(splits);
+                        self.groups_run += groups.len() as u64;
+                        self.group_graphs_run += groups.len() as u64;
+                    } else {
+                        pending.extend(groups.into_iter().map(|pairs| PendingGroup {
                             src: ExpertSrc::Compute,
                             pairs,
-                        });
+                        }));
                     }
                 }
                 continue;
@@ -2407,6 +2448,28 @@ fn run_group_graph(
     let t = lap(&mut prof.alloc, t);
     sched.compute(&g)?;
     lap(&mut prof.compute, t);
+    Ok(splits)
+}
+
+/// The `time_gpu_group` probe: runs each compute-tier group of a layer step as a graph of its own
+/// and adds its time to the profile. Returns the largest split count.
+fn run_gpu_groups(
+    h: &Hparams,
+    sched: &mut Sched,
+    lw: &Layer,
+    s: &Slot,
+    groups: &[PairGroup],
+    prof: &mut StepProfile,
+) -> Result<usize> {
+    let mut splits = 0;
+    for g in groups {
+        let (t, c0) = (Instant::now(), prof.compute);
+        splits = splits.max(run_group_graph(h, sched, lw.exps(), s, g, prof)?);
+        prof.gpu_group += t.elapsed();
+        prof.gpu_group_compute += prof.compute - c0;
+        prof.gpu_group_pairs += g.pairs.len() as u64;
+        prof.gpu_group_graphs += 1;
+    }
     Ok(splits)
 }
 
