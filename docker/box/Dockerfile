@@ -49,6 +49,8 @@ RUN curl -fsSL https://sh.rustup.rs | RUSTC_WRAPPER= sh -s -- -y --profile minim
 
 # llama.cpp at the pin, fetched by commit (the build context does not carry the submodule).
 # Static libs, tools (llama-bench, llama-cli, llama-server, llama-simple for the parity check) and headers go to /opt/llama.cpp.
+# LLAMA_USE_PREBUILT_UI=OFF (here and in the baseline build): llama-server is driven through its API only, and the build-time
+# download of the prebuilt web UI from the Hugging Face bucket failed the image build on 2026-12-21 (no UI is embedded then).
 RUN test -n "${LLAMA_COMMIT}" && \
     git init /tmp/llama.cpp && cd /tmp/llama.cpp && \
     git remote add origin https://github.com/ggml-org/llama.cpp && \
@@ -63,7 +65,7 @@ RUN test -n "${LLAMA_COMMIT}" && \
         -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCHS}" \
         -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
         -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON \
-        -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF && \
+        -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF && \
     cmake --build build -j"$(nproc)" && \
     cmake --install build && \
     for b in llama-bench llama-cli llama-server llama-simple; do \
@@ -115,7 +117,7 @@ RUN test -n "${LLAMA_BASELINE_COMMIT}" && \
         -DCMAKE_CUDA_ARCHITECTURES="${BASELINE_CUDA_ARCHS}" \
         -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
         -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON \
-        -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF && \
+        -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF && \
     cmake --build build -j"$(nproc)" --target llama-server llama-bench llama-cli && \
     for b in llama-server llama-bench llama-cli; do \
         install -D "build/bin/$b" "/opt/llama.cpp-baseline/bin/$b"; \
