@@ -28,7 +28,8 @@ use tetraeder_costmodel::cluster::{
 use tetraeder_costmodel::predict::{ReadPath, RunFeatures};
 use tetraeder_plan::{
     Assign, Context, DeviceBytes, Hints, Knobs, KvFormat, ModelDesc, Phase, Plan, Replica, Segment,
-    SlotCache, Span, Stage, UnitId, UnitKind, UnitSel, segment_plan, segments, validate,
+    SlotCache, Span, Stage, UnitId, UnitKind, UnitSel, segment_plan, segments, slot_cache_bytes,
+    validate,
 };
 use tetraeder_profiler::{DeviceKind, HardwareGraph};
 
@@ -343,7 +344,7 @@ fn choose(
 /// stage's rules select (embed and head only where a rule names them, which [`assemble`] does
 /// only on the first and on the head's stage) at `model`'s per-kind sizes in the rule's format,
 /// split over the rule's homes, the first matching rule winning; plus its KV, workspace and slot
-/// caches (slots x layers x the stage's largest expert). Without phase budgets this is the
+/// caches (each layer's slots at that layer's largest expert, `slot_cache_bytes`). Without phase budgets this is the
 /// validator's `memory_per_device` term by term, which `cluster_footprint_validator.rs` checks
 /// for every candidate the search emits (tree node `planner-footprint-validator-gap`).
 pub fn stage_memory(model: &ModelDesc, st: &Stage) -> BTreeMap<String, u64> {
@@ -362,7 +363,7 @@ pub fn stage_memory(model: &ModelDesc, st: &Stage) -> BTreeMap<String, u64> {
                 .into_iter()
                 .chain((0..model.experts).map(move |e| UnitId::Expert(l, e)))
         }));
-    let mut max_expert = 0u64;
+    let mut layer_max_expert: BTreeMap<u32, u64> = BTreeMap::new();
     for u in units {
         let (Some(a), Some(size)) = (st.assign.iter().find(|a| a.units.matches(u)), model.size(u))
         else {
@@ -377,8 +378,9 @@ pub fn stage_memory(model: &ModelDesc, st: &Stage) -> BTreeMap<String, u64> {
         let bytes = size
             .bytes_with(format, &a.role_formats)
             .div_ceil(home.len() as u64);
-        if matches!(u, UnitId::Expert(..)) {
-            max_expert = max_expert.max(bytes);
+        if let UnitId::Expert(l, _) = u {
+            let m = layer_max_expert.entry(l).or_default();
+            *m = (*m).max(bytes);
         }
         for h in home {
             add(h, bytes);
@@ -389,8 +391,10 @@ pub fn stage_memory(model: &ModelDesc, st: &Stage) -> BTreeMap<String, u64> {
     }
     if model.is_moe() {
         for c in &st.expert_cache {
-            let rows = u64::from(c.slots) * u64::from(st.layers.len());
-            add(&c.device, rows.saturating_mul(max_expert));
+            add(
+                &c.device,
+                slot_cache_bytes(c.slots, st.layers, &layer_max_expert),
+            );
         }
     }
     used

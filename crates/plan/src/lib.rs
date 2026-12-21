@@ -46,4 +46,4 @@ pub use quality::{
 };
 pub use segment::{Segment, SegmentShape, segment_plan, segment_shape, segments};
 pub use topology::{RankId, RankSpec, StageSpec, Topology, block_slice, micro_batch_sizes};
-pub use validate::{At, Context, Issue, validate, validate_partial};
+pub use validate::{At, Context, Issue, slot_cache_bytes, validate, validate_partial};

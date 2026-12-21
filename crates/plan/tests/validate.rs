@@ -718,3 +718,37 @@ fn memory_counts_each_layer_at_its_own_size() {
         real.size(UnitId::Expert(2, 0))
     );
 }
+
+/// The slot cache counts each layer's slots at that layer's own largest expert, not every layer at
+/// the stage's largest (stage 1 holds layers 2 and 3; layer 3 is heavy).
+#[test]
+fn slot_cache_counts_each_layer_at_its_own_size() {
+    let (p, hw) = (plan(), hw());
+    let none = BTreeMap::new();
+    let cache = |m: &ModelDesc| {
+        let ctx = Context {
+            hw: &hw,
+            model: m,
+            phase: Phase(2),
+            reserve: &none,
+            hints: None,
+        };
+        let key = BufferKey {
+            replica: 0,
+            stage: 1,
+            kind: BufferKind::SlotCache,
+            device: "gpu1".into(),
+        };
+        validate(&p, &ctx).unwrap().buffers[&key]
+    };
+    let real = uneven_model(40, true);
+    let q4k = |l: u32| {
+        real.size(UnitId::Expert(l, 0))
+            .unwrap()
+            .bytes_with(Format::Q4_K, &Default::default())
+    };
+    assert_ne!(q4k(2), q4k(3));
+    assert_eq!(cache(&real), 2 * (q4k(2) + q4k(3)));
+    // Uniform sizes keep slots x layers x expert.
+    assert_eq!(cache(&model()), 4 * Format::Q4_K.bytes(5_000_000));
+}
