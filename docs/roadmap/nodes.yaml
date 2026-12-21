@@ -539,17 +539,17 @@ nodes:
   - MoE multi-seq GPU test anchored on libllama gap (ADR 0071) (2026-11-17, commit 22c27c72ac, commit a0e714a537, commit 784dd809cb, commit e9630c9c51)
   overview: false
   plain: GPU logits never match the CPU bit for bit; the parity tests now allow the gap libllama itself shows between CUDA and CPU, relative to the logit scale.
-- id: engine-pin-refresh-v1-2
-  title: Refresh llama.cpp pin to v1.2
-  track: engine
+- id: bench-baseline-pin-refresh
+  title: Move the baseline pin forward
+  track: bench
   kind: feature
   state: next
   outcome: unrated
   evidence:
-  - docs/notes/external-reads.md
   - vendor/PIN
+  - docs/adr/0095-direction-after-landscape-20261221.md
   verdict_quote: ''
-  headline: 'the pin b12426 is 1133 commits behind b13559 (v1.2.0, ggml 1.3.0): drafting, the reworked MoE cache and `--moe-cache-fit` are upstream, and 35 deprecated functions and the old llama_batch are gone'
+  headline: 'the llama.cpp baseline (vendor/PIN baseline_commit, b12426) predates the reworked MoE cache and --moe-cache-fit (#34318, merged 2026-12-17)'
   depends_on:
   - engine-pin-b12426
   replaced_by: []
@@ -558,8 +558,49 @@ nodes:
   end: ''
   folded: []
   overview: false
-  plain: 'Move the engine and baseline pins to llama.cpp v1.2.0 or later and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline.'
-  notes: 'From the 2026-12-21 read (advisor, delegated by the owner 2026-12-21: its own node, not run during a judged session).'
+  plain: 'Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec.'
+- id: memory-tail-warm-replay
+  title: Prefill-tail cache warm-up replay
+  track: memory
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/notes/mflashkv-study.md
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: 'our excess disk reads sit in the first decode window after prefill; MFlashKV seeds its cache from what the last prompt tokens selected before decode'
+  depends_on:
+  - ops-external-reads
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change.'
+- id: engine-pin-refresh
+  title: Refresh the llama.cpp engine pin
+  track: engine
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - docs/notes/external-reads.md
+  - vendor/PIN
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: 'the engine pin b12426 is 1133 commits behind b13559 (ggml 1.3.0): drafting and the reworked MoE cache are upstream, and 35 deprecated functions and the old llama_batch are gone'
+  depends_on:
+  - bench-moe-cache-fit-pair
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Move the engine pin (vendor/PIN commit) to a b tag at or after #34318 and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline.'
+  notes: 'From the 2026-12-21 read. ADR 0095 (advisor, delegated by the owner 2026-12-21): scoped read-only first (each of the six patches against the target, the ggml-sys API breaks), built only after bench-moe-cache-fit-pair decides what it is for; never during a judged session.'
 - id: bench-moe-cache-fit-pair
   title: Pair against llama.cpp moe-cache-fit
   track: bench
@@ -568,10 +609,11 @@ nodes:
   outcome: unrated
   evidence:
   - docs/notes/external-reads.md
+  - docs/adr/0095-direction-after-landscape-20261221.md
   verdict_quote: ''
   headline: 'our larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache; llama.cpp now picks its cache arguments itself (--moe-cache-fit, #34318) with pipelined direct I/O and pinned experts'
   depends_on:
-  - engine-pin-refresh-v1-2
+  - bench-baseline-pin-refresh
   replaced_by: []
   lane: box
   start: ''
@@ -579,6 +621,8 @@ nodes:
   folded: []
   overview: false
   plain: 'Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold.'
+  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6).'
+
 - id: engine-pin-b12426
   title: Move to llama.cpp b12426
   track: engine
@@ -4020,7 +4064,7 @@ nodes:
   verdict_quote: ''
   headline: ''
   depends_on:
-  - engine-pin-refresh-v1-2
+  - engine-pin-refresh
   - bench-strata-q36
   replaced_by: []
   lane: local
@@ -4029,7 +4073,7 @@ nodes:
   folded: []
   overview: false
   plain: Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23).
-  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Since early December 2026 llama.cpp mainline has MTP for qwen35 (#29143) and Qwen4 (#33702) and DFlash2 for Qwen4 (#33695), with draft buffers shared with the target (#34202), so after engine-pin-refresh-v1-2 this is mostly wiring (docs/notes/external-reads.md, 2026-12-21).'
+  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Since early December 2026 llama.cpp mainline has MTP for qwen35 (#29143) and Qwen4 (#33702) and DFlash2 for Qwen4 (#33695), with draft buffers shared with the target (#34202), so after engine-pin-refresh this is mostly wiring (docs/notes/external-reads.md, 2026-12-21).'
 - id: ops-review-group-d
   title: Review group D and the fixes
   track: ops
@@ -5115,7 +5159,7 @@ nodes:
   title: Phase 6 exit Case S, rerun
   track: bench
   kind: session
-  state: next
+  state: parked
   outcome: unrated
   evidence:
   - bench/results/phase6-exit-s-20261126c/README.md
@@ -5144,7 +5188,7 @@ nodes:
   folded: []
   overview: false
   plain: 'The judged Case S on a pair the finder lists (3090 plus A40 or two 3090s), under ADR 0091 and the rule log: at most two attempts that reach the download, boxes up to 4 h each (user one-off, 2026-11-26).'
-  notes: 'Attempts n to p 2026-12-01 (bench/results/phase6-exit-s-20261201n): no verdict. Scout 623721 power capped (skip list). The same-country pair 45726/7543 plus 43425/13475 (Japan) passed the gates and failed the bulk screen, one slow b->a transfer from 43425 moving the prediction +0.289 against 0.08 (its second such failure as b); before that the taxameter watchdog stopped both boxes as idle during the gates (attempt o), because no phase 6 script was in the busy pattern and the 50 s call budget was spent before the first step; about 1.45 USD, 0 of 2 download attempts used. Attempt m 2026-11-30 evening (bench/results/phase6-exit-s-20261130m): no verdict. The first pass-only pair, 79466/41880 (Quebec) plus 43425/13475 (Japan), passed the gates on both boxes and failed the bulk screen, one slow b->a transfer moving the prediction +0.113 against 0.08; both destroyed before build and download, about 0.20 USD, 0 of 2 download attempts used, no host skipped. Attempt l 2026-11-30 afternoon (bench/results/phase6-exit-s-20261130l): scouts at 14:29 (box stalled 10 min, one stall) and 15:41 on host 43425 machine 13475 (EPYC 7K62); the second passed every scout check (1 socket, 1 NUMA node, 420 of 420 W, memory.max 1034 GB, cuda ok, checked after the local reaper killed the probe) and joins the pass list, which makes 45726 plus 43425 a pass-only pair; about 0.19 USD. Attempt j 2026-11-27 evening (bench/results/phase6-exit-s-20261127j): scouts, no pair, no verdict. Partners are learned apart from pairing (advisor, delegated by the owner 2026-11-27): a pass list of machines, --pass-only, scripts/phase6_scout.py rents one box for its first-SSH host checks and destroys it. Seven boxes, about 0.33 USD: 543999 passed (pass list); 440607 and 88516 power capped, 710540 two sockets, 22965 a second stall (skip list); two single stalls. No two pass-list machines were on offer together (45726 absent); the search stopped at 19:04 when the local machine ran low on memory. Attempts f to i 2026-11-27 afternoon (bench/results/phase6-exit-s-20261127f to i): no verdict. A 2 h foreground search (14:39 to 16:38), the finder now ranking pairs with hosts that passed the gates before first (79466, 45726); four pairs came up, each with 79466 as one box, none reached the bulk screen: f host 195919 power capped 300 of 420 W, g an L40S on host 710540 stayed loading past 10 min, h host 560104 two sockets and two NUMA nodes, i host 22965 never opened SSH. 79466 passed every gate it ran; 195919 and 560104 are now skipped; about 0.66 USD, 0 of 2 download attempts used. Open tooling items: a partner offer was often gone at create, leaving a lone box destroyed within a minute (start the second create only after the first is rented, or recheck the offer first), and the raw offer row has the host thread count, a possible dual-socket ranking hint. Attempt e 2026-11-27 night (bench/results/phase6-exit-s-20261127e): no verdict. Two 3090s on hosts 306949 and 79466; b was ready with cuda ok, a stayed loading with its ssh proxy refusing for 15 min, so both were destroyed at the driver deadline before the gates, build and download, about 0.22 USD, 0 of 2 download attempts used; no host skipped (one stall); the 4 h one-off carries to the next pair. Attempt 2026-11-27 night (bench/results/phase6-exit-s-20261127): no verdict. The only listed pair, two 3090s on hosts 392144 and 79466, passed NUMA, RAM, cuda, idle and co-tenant, but host 392144 caps its card at 360 of 370 W, so the power gate failed at the gates stage; both destroyed before bulk, build and download, about 0.25 USD, 0 of 2 download attempts used; 392144 is now skipped. Attempt 2026-11-26 evening (bench/results/phase6-exit-s-20261126c): no verdict. Pairs vanished within minutes, so scripts/phase6_pair_create.sh now finds and creates both boxes in one step; the pair 3090 host 45726 plus A40 host 682584 came up, and 682584 failed the one-NUMA gate at first SSH (2 sockets, 2 NUMA nodes); both destroyed before build and download, about 0.21 USD for three boxes, 0 of 2 download attempts used. 682584 is now skipped. A new 4 h one-off (owner, 2026-11-27, "4h again") covers the next judged session. Tooling gaps from attempt e - a local pair_create run can be reaped mid-run (the driver now rents in the foreground and adopts at once), and a fresh worktree lacks .vast/config.json disk_gb 230. Attempt k 2026-11-27 night (bench/results/phase6-exit-s-20261127k): pass-only search 21:59 to 22:45, no pair (79466/41880 on offer, 543999 and 45726 not), no box rented, 0 USD; stopped when the local memory reaper killed the idle poll shell, which a judged session''s long stage calls would also hit.'
+  notes: 'Parked 2026-12-21 (ADR 0095, advisor, delegated by the owner): 16 session directories, about ten rented pairs, no download, about 5 USD, every stop from the test bed or tooling. Resumes when the owner has two machines, or when cluster-busy-pattern-phase6 and cluster-call-budget-start are fixed and the credit covers two downloads; the M3 gate is unchanged. Host 43425 was box b in both bulk failures with one slow b to a transfer each time (attempts m and p); no ruling while parked. Attempts n to p 2026-12-01 (bench/results/phase6-exit-s-20261201n): no verdict. Scout 623721 power capped (skip list). The same-country pair 45726/7543 plus 43425/13475 (Japan) passed the gates and failed the bulk screen, one slow b->a transfer from 43425 moving the prediction +0.289 against 0.08 (its second such failure as b); before that the taxameter watchdog stopped both boxes as idle during the gates (attempt o), because no phase 6 script was in the busy pattern and the 50 s call budget was spent before the first step; about 1.45 USD, 0 of 2 download attempts used. Attempt m 2026-11-30 evening (bench/results/phase6-exit-s-20261130m): no verdict. The first pass-only pair, 79466/41880 (Quebec) plus 43425/13475 (Japan), passed the gates on both boxes and failed the bulk screen, one slow b->a transfer moving the prediction +0.113 against 0.08; both destroyed before build and download, about 0.20 USD, 0 of 2 download attempts used, no host skipped. Attempt l 2026-11-30 afternoon (bench/results/phase6-exit-s-20261130l): scouts at 14:29 (box stalled 10 min, one stall) and 15:41 on host 43425 machine 13475 (EPYC 7K62); the second passed every scout check (1 socket, 1 NUMA node, 420 of 420 W, memory.max 1034 GB, cuda ok, checked after the local reaper killed the probe) and joins the pass list, which makes 45726 plus 43425 a pass-only pair; about 0.19 USD. Attempt j 2026-11-27 evening (bench/results/phase6-exit-s-20261127j): scouts, no pair, no verdict. Partners are learned apart from pairing (advisor, delegated by the owner 2026-11-27): a pass list of machines, --pass-only, scripts/phase6_scout.py rents one box for its first-SSH host checks and destroys it. Seven boxes, about 0.33 USD: 543999 passed (pass list); 440607 and 88516 power capped, 710540 two sockets, 22965 a second stall (skip list); two single stalls. No two pass-list machines were on offer together (45726 absent); the search stopped at 19:04 when the local machine ran low on memory. Attempts f to i 2026-11-27 afternoon (bench/results/phase6-exit-s-20261127f to i): no verdict. A 2 h foreground search (14:39 to 16:38), the finder now ranking pairs with hosts that passed the gates before first (79466, 45726); four pairs came up, each with 79466 as one box, none reached the bulk screen: f host 195919 power capped 300 of 420 W, g an L40S on host 710540 stayed loading past 10 min, h host 560104 two sockets and two NUMA nodes, i host 22965 never opened SSH. 79466 passed every gate it ran; 195919 and 560104 are now skipped; about 0.66 USD, 0 of 2 download attempts used. Open tooling items: a partner offer was often gone at create, leaving a lone box destroyed within a minute (start the second create only after the first is rented, or recheck the offer first), and the raw offer row has the host thread count, a possible dual-socket ranking hint. Attempt e 2026-11-27 night (bench/results/phase6-exit-s-20261127e): no verdict. Two 3090s on hosts 306949 and 79466; b was ready with cuda ok, a stayed loading with its ssh proxy refusing for 15 min, so both were destroyed at the driver deadline before the gates, build and download, about 0.22 USD, 0 of 2 download attempts used; no host skipped (one stall); the 4 h one-off carries to the next pair. Attempt 2026-11-27 night (bench/results/phase6-exit-s-20261127): no verdict. The only listed pair, two 3090s on hosts 392144 and 79466, passed NUMA, RAM, cuda, idle and co-tenant, but host 392144 caps its card at 360 of 370 W, so the power gate failed at the gates stage; both destroyed before bulk, build and download, about 0.25 USD, 0 of 2 download attempts used; 392144 is now skipped. Attempt 2026-11-26 evening (bench/results/phase6-exit-s-20261126c): no verdict. Pairs vanished within minutes, so scripts/phase6_pair_create.sh now finds and creates both boxes in one step; the pair 3090 host 45726 plus A40 host 682584 came up, and 682584 failed the one-NUMA gate at first SSH (2 sockets, 2 NUMA nodes); both destroyed before build and download, about 0.21 USD for three boxes, 0 of 2 download attempts used. 682584 is now skipped. A new 4 h one-off (owner, 2026-11-27, "4h again") covers the next judged session. Tooling gaps from attempt e - a local pair_create run can be reaped mid-run (the driver now rents in the foreground and adopts at once), and a fresh worktree lacks .vast/config.json disk_gb 230. Attempt k 2026-11-27 night (bench/results/phase6-exit-s-20261127k): pass-only search 21:59 to 22:45, no pair (79466/41880 on offer, 543999 and 45726 not), no box rented, 0 USD; stopped when the local memory reaper killed the idle poll shell, which a judged session''s long stage calls would also hit.'
 - id: cluster-short-prefix-dropped
   title: Short idle prefix taken unsaved
   track: cluster

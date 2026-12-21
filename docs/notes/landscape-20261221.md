@@ -76,6 +76,9 @@ Most new engines are young, single-author and benchmarked by their authors. Re-m
 
 ## Tetraeder: proposed direction
 
+Decided in [ADR 0095](../adr/0095-direction-after-landscape-20261221.md), which supersedes this section where they differ.
+
+
 **Where it stands (main 1a5a863f, 2026-12-01; tree `docs/roadmap/nodes.yaml`):**
 
 | Status | Parts |
@@ -94,7 +97,7 @@ Most new engines are young, single-author and benchmarked by their authors. Re-m
 2. **Port drafting next.** MTP (and later DFlash-style drafters) closes the share of the gap that is general, without per-model kernels.
 3. **Backends: selectable, not placeable.** llama.cpp and ik_llama.cpp expose enough control to be placed by the planner. Strata, Maya and QEngine expose no placement inputs, so at most the planner can pick them for models they support and stay out of the way. The own builder remains necessary for larger-than-RAM.
 4. **A written bar per phase.** On the models actually used and on your own mixed hardware: beat the best available configuration, or run a setup nothing else can (multi-node, larger than RAM, mixed GPUs). A phase that does not move the bar is a pivot signal.
-5. **Multi-node:** the 16 Case S attempts to 2026-12-01 (d to p) ended before the download because of Vast pair rental, host properties, link jitter and tooling (about 5 USD spent), not because the approach failed. The open question is whether rented pairs are the right test bed or a homelab pair would be cheaper to get a verdict.
+5. **Multi-node:** the Case S sessions to 2026-12-01 (16 directories, about ten rented pairs) ended before the download because of Vast pair rental, host properties, link jitter and tooling (about 5 USD spent), not because the approach failed. The open question is whether rented pairs are the right test bed or a homelab pair would be cheaper to get a verdict.
 6. **The competitive risk** is a good automatic planner landing in llama.cpp (`--fit`, and since 2026-12-17 `--moe-cache-fit`, which picks the MoE cache arguments from free VRAM, RAM and CPU count), GPUStack or Mantiq. The question for the current numbers: on mixed hardware, how much better are the planner's placements than a well-tuned manual llama.cpp or GPUStack setup?
 
 ## How to keep this current
