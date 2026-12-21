@@ -543,19 +543,21 @@ nodes:
   title: Move the baseline pin forward
   track: bench
   kind: feature
-  state: next
+  state: done
   outcome: unrated
   evidence:
+  - docs/sessions.md
+  - scripts/moe_cache_fit_smoke.sh
   - vendor/PIN
   - docs/adr/0095-direction-after-landscape-20261221.md
-  verdict_quote: ''
+  verdict_quote: 'box image b12426-ikb25c3fd2-blb4db4ebf built (run 50720777713) and CI 50720784683 green'
   headline: 'the llama.cpp baseline (vendor/PIN baseline_commit, b12426) predates the reworked MoE cache and --moe-cache-fit (#34318, merged 2026-12-17)'
   depends_on:
   - engine-pin-b12426
   replaced_by: []
   lane: ci
-  start: ''
-  end: ''
+  start: '2026-12-21'
+  end: '2026-12-21'
   folded: []
   overview: false
   plain: 'Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec.'
@@ -652,7 +654,7 @@ nodes:
   title: Re-pin Colibri to v2.4
   track: bench
   kind: feature
-  state: blocked
+  state: next
   outcome: unrated
   evidence:
   - docs/adr/0095-direction-after-landscape-20261221.md
@@ -906,7 +908,7 @@ nodes:
   title: Refresh the llama.cpp engine pin
   track: engine
   kind: feature
-  state: blocked
+  state: next
   outcome: unrated
   evidence:
   - docs/notes/external-reads.md
@@ -930,7 +932,7 @@ nodes:
   title: Pair against llama.cpp moe-cache-fit
   track: bench
   kind: experiment
-  state: blocked
+  state: next
   outcome: unrated
   evidence:
   - docs/notes/external-reads.md
@@ -946,7 +948,7 @@ nodes:
   folded: []
   overview: false
   plain: 'Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold.'
-  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step: read wait, cpu_ready and cpu_landed from the ADR 0054 parts, the CPU part of CPU segments, the per-layer GPU time at two VRAM shares, and the GPU expert group from memory-gpu-group-probe if it is built in time (corrected 2026-12-21: no existing field gives it), which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine. During the 142 GB download, while the GPU idles, the box runs the ADR 0097 check 1: a standalone ggml-sys CUDA test of the per-layer alloc, copy and free sequence at 235B sizes on a nearly full card (50 switches up and down, no allocation failure, free VRAM back at its start value). The box runs the probe arm with TETRAEDER_EXIT_TIME_GPU_GROUP=1 (gpu_group_ms, gpu_group_pair_share in the step profile; untested on CUDA, where cap_compute row splitting can apply).'
+  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step: read wait, cpu_ready and cpu_landed from the ADR 0054 parts, the CPU part of CPU segments, the per-layer GPU time at two VRAM shares, and the GPU expert group from memory-gpu-group-probe if it is built in time (corrected 2026-12-21: no existing field gives it), which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine. During the 142 GB download, while the GPU idles, the box runs the ADR 0097 check 1: a standalone ggml-sys CUDA test of the per-layer alloc, copy and free sequence at 235B sizes on a nearly full card (50 switches up and down, no allocation failure, free VRAM back at its start value). The box runs the probe arm with TETRAEDER_EXIT_TIME_GPU_GROUP=1 (gpu_group_ms, gpu_group_pair_share in the step profile; untested on CUDA, where cap_compute row splitting can apply). Stage budget (2026-12-21): 250 stage minutes plus 20 to 38 min download and build is over 240, so drop llamacpp-cache-anchor-repeat first, then llamacpp-cache-anchor; the deadline guard skips from the end of the list. Box brief: docs/sessions.md, Beyond-RAM pairing.'
 
 - id: engine-pin-b12426
   title: Move to llama.cpp b12426

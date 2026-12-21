@@ -447,6 +447,11 @@ ktransformers() {
 # size). Stage llamacpp-cache; with suffix "repeat", stage llamacpp-cache-repeat for the second pass of the pairs; with
 # suffix "dio", stage llamacpp-cache-dio: the same shares with --load-mode dio, the pair that shows whether mmap
 # streams or thrashes in this regime (m1-open item 1); "dio-repeat" is the second pass of that pair (opt in via STAGES).
+# Beyond-RAM pairing at the refreshed baseline (ADR 0095, node bench-moe-cache-fit-pair), all opt in via STAGES: plain
+# llamacpp-cache is the hand-tuned arm on /opt/llama.cpp-baseline (b13489 or later); "fit" runs it with --moe-cache-fit
+# (the picker chooses placement, cache, load mode, ubatch; one run, CPU_SHARES and the tuner's pick do not apply);
+# "anchor" is the b12426 build at /opt/llama.cpp (the engine pin) with the same tuned arguments, the old cache the
+# earlier ratios were measured against. Each has a "-repeat". The bar: docs/sessions.md, "Beyond-RAM pairing".
 llamacpp_cache() {
   local name=llamacpp-cache${1:+-$1} s mode=${LOAD_MODE:-auto} shares=${CPU_SHARES:-0 0.5 0.9} tuned t0 rc_c extra=(env)
   [[ "${1:-}" == dio* ]] && mode=dio
@@ -454,6 +459,8 @@ llamacpp_cache() {
   # LLAMACPP_FP8_KV_TYPE, default f8_e4m3, the type llama.cpp #28392 adds)
   case "${1:-}" in
     poll0* | dio-poll0*) extra+=(POLL=0) ;;
+    fit*) extra+=(MOE_CACHE_FIT=1) ;;
+    anchor*) extra+=(LLAMA_BASELINE_SERVER=/opt/llama.cpp/bin/llama-server) ;;
     # fp8 runs at poll 0 too: the tuned baseline of the point-1 verdict (20261113b, ADR 0045)
     fp8*) extra+=(KV_TYPE="${LLAMACPP_FP8_KV_TYPE:-f8_e4m3}" POLL=0) ;;
   esac
@@ -474,6 +481,8 @@ except (OSError, ValueError):
     sys.exit()
 if d.get("cpu_share") is not None and d.get("cache_mib"):
     print(d["cache_mib"], d["cpu_share"])' "$date_dir/moe-cache-tune/tune.json")
+  # the picker's run has no share or size to give: one run, whatever the tuner found
+  [[ "${1:-}" == fit* ]] && { tuned=""; shares=0; }
   if [ -n "$tuned" ]; then
     read -r mib shares <<< "$tuned"
     echo "[$(date +%T)] $name: tuner picked cache $mib MiB, cpu share $shares"
@@ -782,7 +791,7 @@ EOF
       # the second pass of the dio pair, only when STAGES names it
       [[ " ${STAGES:-} " == *" llamacpp-cache-dio-repeat "* ]] && llamacpp_cache dio-repeat
       # opt-in cache variants: sleeping ggml threads, low-bit KV (see llamacpp_cache); each with its repeat
-      for _v in poll0 poll0-repeat dio-poll0 dio-poll0-repeat fp8 fp8-repeat; do
+      for _v in poll0 poll0-repeat dio-poll0 dio-poll0-repeat fp8 fp8-repeat fit fit-repeat anchor anchor-repeat; do
         [[ " ${STAGES:-} " == *" llamacpp-cache-$_v "* ]] && llamacpp_cache "$_v"
       done
       # the ledger's view of this session: the anchors at pp512 tg32 and the builder stages above (ADR 0056)

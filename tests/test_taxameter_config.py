@@ -66,11 +66,12 @@ def test_image_tag_encodes_all_pins():
 
 
 def test_bench_spec_llama_pin_matches_vendor_pin():
-    # every spec's pin labels results built from vendor/llama.cpp; a stale one mislabels them
+    # every spec's pin labels the build its llama-bench comes from: the engine pin (/opt/llama.cpp), except phase5, whose
+    # llama-bench is the baseline build (/opt/llama.cpp-baseline, baseline_commit); a stale one mislabels results
     for path in sorted((ROOT / "bench/spec").glob("*.toml")):
         pins = tomllib.loads(path.read_text(encoding="utf-8")).get("pins", {})
         if "llama_cpp" in pins:
-            assert pins["llama_cpp"] == _pin("commit"), path.name
+            assert pins["llama_cpp"] == _pin("baseline_commit" if path.name == "phase5.toml" else "commit"), path.name
 
 
 def test_nightly_spec_yields_models(cfg):
