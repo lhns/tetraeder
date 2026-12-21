@@ -480,9 +480,13 @@ fn vcfg(vram: u32, vp: VramPolicy) -> Config {
 
 #[test]
 fn vram_policy_names_parse_back() {
-    for s in ["static", "prefill", "lru", "lru:0.5", "freq"] {
+    for s in ["static", "prefill", "lru", "lru:0.5", "freq", "tail:128"] {
         assert_eq!(VramPolicy::parse(s).unwrap().name(), s);
     }
+    assert_eq!(VramPolicy::parse("tail").unwrap().name(), "tail:512");
+    assert!(VramPolicy::parse("tail:0").is_err());
+    assert!(VramPolicy::parse("tail:x").is_err());
+    assert!(VramPolicy::parse("tail:").is_err());
     assert!(VramPolicy::parse("lru:1").is_err());
     assert!(VramPolicy::parse("mru").is_err());
 }
@@ -587,6 +591,86 @@ fn prefill_policy_picks_the_hot_set_from_the_whole_prefill() {
     assert_eq!(st.decode.vram_share, 0.0);
     assert_eq!(pf.decode.vram_share, 1.0);
     assert_eq!(pf.vram_policy, "prefill");
+}
+
+/// One layer of 8 experts, one routed per token: a prefill step of `prefill` tokens, then one
+/// decode step per entry of `decode`.
+fn tail_trace(prefill: &[u16], decode: &[u16]) -> Trace {
+    let step = |s: u32, n: u32, ids: Vec<u16>| {
+        Record::Step(LayerStep {
+            step: s,
+            layer: 0,
+            n_tokens: n,
+            ids,
+            predicted: None,
+            predicted2: None,
+        })
+    };
+    let mut records = vec![step(0, prefill.len() as u32, prefill.to_vec())];
+    records.extend(
+        decode
+            .iter()
+            .enumerate()
+            .map(|(i, &e)| step(1 + i as u32, 1, vec![e])),
+    );
+    Trace {
+        header: header(1, 8, 1),
+        records,
+    }
+}
+
+#[test]
+fn tail_policy_seeds_the_last_tokens_experts_most_recent_first() {
+    // Counts favour 0, but the last three tokens routed 3, 1, 2. With two slots the tail seeds
+    // 2 then 1 and not 3, the oldest of the three; 0 (what `prefill` pins with 1) stays out.
+    let t = tail_trace(&[0, 0, 0, 0, 3, 1, 2], &[2, 1, 3, 0]);
+    let tail = replay(&t, &vcfg(2, VramPolicy::Tail { tokens: 3 }));
+    let pf = replay(&t, &vcfg(2, VramPolicy::Prefill));
+    assert_eq!(tail.vram_policy, "tail:3");
+    // Decode routes 2 and 1 (hits), then 3 and 0 (misses).
+    assert_eq!(tail.decode.vram_share, 0.5);
+    // `prefill` pins 0 and 1 (counts 4 and 1, ties to the lower id): one hit of 2 and 1.
+    assert_eq!(pf.decode.vram_share, 0.5);
+    let one = replay(&t, &vcfg(1, VramPolicy::Tail { tokens: 3 }));
+    // One slot takes only the most recent expert, 2.
+    assert_eq!(one.decode.vram_share, 0.25);
+}
+
+#[test]
+fn tail_policy_fills_short_tails_from_the_counts() {
+    // A tail of one token names expert 2; the second slot comes from the counts, expert 0.
+    let t = tail_trace(&[0, 0, 0, 1, 2], &[0, 2, 1]);
+    let o = replay(&t, &vcfg(2, VramPolicy::Tail { tokens: 1 }));
+    assert_eq!(o.decode.vram_share, 2.0 / 3.0);
+}
+
+#[test]
+fn tail_policy_sees_the_tail_across_ubatches() {
+    // Two prefill steps (3 and 2 tokens); the last 3 tokens routed 7, 4, 6 across both, so two
+    // slots take 6 and 4.
+    let step = |s: u32, ids: Vec<u16>| {
+        Record::Step(LayerStep {
+            step: s,
+            layer: 0,
+            n_tokens: ids.len() as u32,
+            ids,
+            predicted: None,
+            predicted2: None,
+        })
+    };
+    let mut records = vec![step(0, vec![5, 6, 7]), step(1, vec![4, 6])];
+    records.extend(
+        [6, 4, 7, 5]
+            .iter()
+            .enumerate()
+            .map(|(i, &e)| step(2 + i as u32, vec![e])),
+    );
+    let t = Trace {
+        header: header(1, 8, 1),
+        records,
+    };
+    let o = replay(&t, &vcfg(2, VramPolicy::Tail { tokens: 3 }));
+    assert_eq!(o.decode.vram_share, 0.5);
 }
 
 proptest! {
