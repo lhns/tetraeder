@@ -12,3 +12,4 @@ Never edit `vendor/llama.cpp` in place; the working tree there is disposable.
 - Create a patch: edit in `vendor/llama.cpp`, `git -C vendor/llama.cpp diff > patches/NNNN-title.patch`,
   add it to `series`, then rerun the apply script to check it applies from a clean pin.
 - `PIN_REF=<ref>` overrides the pin (used by the weekly rebase job to try upstream master).
+- At b13489 the queue is 0002, 0005, 0006. 0001, 0003 and 0004 went upstream (#34492, #32378, #33618) and are dropped (ADR 0096); numbers are not reused.

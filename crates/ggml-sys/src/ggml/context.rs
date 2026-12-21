@@ -214,6 +214,13 @@ impl Context {
         })
     }
 
+    /// Sets the type `mul_mat` and `mul_mat_id` results get from now on (ggml's `compute_type`, F32 by
+    /// default; BF16 since upstream #33024).
+    pub fn set_compute_type(&self, ty: Type) {
+        // SAFETY: `self.ptr` is a live context; the call stores one enum value in it.
+        unsafe { sys::ggml_set_compute_type(self.ptr.as_ptr(), ty.0 as _) };
+    }
+
     /// A new graph that can hold `nodes` nodes (the context must have been sized for it).
     pub fn new_graph<'a>(&'a self, nodes: usize) -> Graph<'a> {
         // SAFETY: live context sized for the graph by `Context::new`.

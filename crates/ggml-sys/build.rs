@@ -34,6 +34,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LIBCLANG_PATH");
     println!("cargo:rerun-if-env-changed=CUDA_PATH");
     println!("cargo:rerun-if-env-changed=CUDA_HOME");
+    println!("cargo:rerun-if-env-changed=GGML_VULKAN_SHADERC_SOURCE_DIR");
     println!("cargo::rustc-check-cfg=cfg(ggml_dl)");
     println!("cargo::rustc-check-cfg=cfg(tetraeder_nccl)");
 
@@ -45,21 +46,6 @@ fn main() {
     }
 
     check_patches(&src);
-
-    // Patch 0004 (CUDA mul_mat_id skips id -1, ADR 0070): code that needs it checks this cfg; crates that depend
-    // on this one read DEP_GGML_PATCH_0004 in their build scripts.
-    println!("cargo::rustc-check-cfg=cfg(tetraeder_patch_0004)");
-    let series = std::fs::read_to_string(manifest.join("../../patches/series")).unwrap_or_default();
-    if series.lines().any(|l| {
-        l.split('#')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .starts_with("0004-")
-    }) {
-        println!("cargo::rustc-cfg=tetraeder_patch_0004");
-        println!("cargo::metadata=patch_0004=1");
-    }
 
     let native = std::env::var("TETRAEDER_GGML_NATIVE").is_ok_and(|v| v == "ON");
     let dl = !native;
@@ -100,6 +86,11 @@ fn main() {
         .define("GGML_CUDA_NCCL", onoff(nccl))
         .define("GGML_VULKAN", onoff(vulkan))
         .build_target("install");
+    // Since b13489 (#33639) the Vulkan backend builds Shaderc, glslang and SPIRV-Tools from sources it downloads
+    // (codeload.github.com) while building. A Shaderc checkout populated with utils/git-sync-deps avoids the network.
+    if vulkan && let Ok(dir) = std::env::var("GGML_VULKAN_SHADERC_SOURCE_DIR") {
+        cfg.define("GGML_VULKAN_SHADERC_SOURCE_DIR", dir);
+    }
     if dl {
         // GGML_CPU_ALL_VARIANTS builds one ggml-cpu module per x86 level; ggml scores them at load.
         cfg.define("GGML_BACKEND_DL", "ON")

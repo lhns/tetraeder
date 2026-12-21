@@ -428,11 +428,11 @@ impl Sharded {
             .collect();
         let ranks = Ranks::open(&devices).map_err(exec_err)?;
         for (si, st) in stages.iter().enumerate() {
-            if st.ep && !tetraeder_ggml_sys::PATCH_0004 {
+            if st.ep && !tetraeder_ggml_sys::CUDA_MMID_SKIPS_NEGATIVE_IDS {
                 for &r in &st.ranks {
                     if !ranks.backend(r).is_cpu() {
                         return invalid(format!(
-                            "stage {si}: expert parallel on a GPU rank needs patch 0004 (CUDA mul_mat_id skips expert id -1), which this build lacks"
+                            "stage {si}: expert parallel on a GPU rank needs CUDA mul_mat_id to skip expert id -1 (ADR 0070), which this build lacks"
                         ));
                     }
                 }

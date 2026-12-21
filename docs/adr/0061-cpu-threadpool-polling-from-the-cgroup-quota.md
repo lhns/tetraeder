@@ -50,3 +50,7 @@ Step (c) above, built behind an option so it can be paired against poll 0 and po
 The auto default rests on one one-sided pair (`20261112e`); on `20261112f` (invalid as a verdict) poll 0 did not reproduce the throttling cut. Revisit the default after the testbed pairs poll 50, poll 0 and pool pause under `CPUQuota` with repeats.
 
 CI check (`ci-poll-20261112`, a 4-core runner under a 2-core quota, synthetic MoE): poll 0 and pool pause cut throttling and CPU compute per token against poll 50, but decode did not move because the synthetic run is bound by its reads, so it confirms the throttling mechanism, not the decode gain. Without a quota poll 0 raised CPU compute per token.
+
+## Note 2026-12-21: patch 0003 superseded
+
+Upstream registers `ggml_threadpool_pause` in the CPU backend registry (#32378, in b13489), the same `strcmp` branch. Patch 0003 is dropped at the pin move (ADR 0096); `crates/model/tests/prefetch.rs` `cpu_pool_pause_is_exact_and_counts_pauses` covers it. Side effect: libllama now pauses its own pool after a multi-split graph.

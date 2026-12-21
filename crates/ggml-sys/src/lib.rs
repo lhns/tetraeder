@@ -6,9 +6,9 @@
 
 pub mod ggml;
 
-/// True when the patch queue of this build includes patch 0004 (CUDA `mul_mat_id` skips expert id
-/// -1, ADR 0070). Expert parallel on a GPU rank needs it.
-pub const PATCH_0004: bool = cfg!(tetraeder_patch_0004);
+/// CUDA `mul_mat_id` skips expert id -1 (ADR 0070). Upstream since b13489 (#33618), so always true; patch 0004
+/// is gone (ADR 0096). Expert parallel on a GPU rank needs it.
+pub const CUDA_MMID_SKIPS_NEGATIVE_IDS: bool = true;
 pub use ggml::cpu;
 pub mod llama;
 

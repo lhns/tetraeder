@@ -1,7 +1,4 @@
-# ADR 0052
-0001-msvc-avx512-vbmi-score.patch
-0002-iqk-avx512-q4k-q6k-decode.patch
-0003-cpu-registry-threadpool-pause.patch
-0004-cuda-mul-mat-id-skip-negative.patch   # ADR 0070
+# ADR 0052, 0096 (0001, 0003, 0004 dropped at b13489: upstream #34492, #32378, #33618)
+0002-iqk-avx512-q4k-q6k-decode.patch   # ADR 0053, 0096
 0005-graph-view-new.patch   # ADR 0075
 0006-graph-no-capture.patch   # ADR 0081

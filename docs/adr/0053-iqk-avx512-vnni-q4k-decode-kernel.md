@@ -78,3 +78,7 @@ Rust: `CpuBackendInfo.isa` may contain `"IQK_MM"`; tracked feature list gains `I
 - `ggml_iqk_mul_mat` returns early when a thread's share of rows is empty (more threads than the static split covers), because the file's split gives such a thread a negative row count.
 - Parity tests get the Q8_K quantizer and dequantizers from ggml's type traits (`from_float_ref`, `to_float`), not from new bindings.
 - Bound and numbers: see the CI log of the `avx512-sde` job (max error against the f64 reference and max |iqk - vec_dot| per shape). No box numbers yet (box on hold); Status stays Proposed.
+
+## Addendum 2026-12-21: f32 destination guard (ADR 0096)
+
+Upstream #33024 lets `MUL_MAT_ID` write BF16 (`ggml_set_compute_type`, `ggml-cpu.c` asserts `dst->type` F32 or BF16). The hook writes `float` rows, so on a BF16 `dst` it would store f32 bits into a 2-byte-per-value buffer. The hook condition now has `dst->type == GGML_TYPE_F32`; a BF16 `dst` takes ggml's own path, which rounds. Quant scales (#28898) are applied after the loop by `ggml_compute_forward_mul_mat_id_scale`, so hook results still get scaled. Test: `iqk_kernels.rs` `bf16_dst_is_not_written_as_f32` (avx512_vnni tier; skips elsewhere, so only the `avx512-sde` CI job and AVX-512 boxes run it). Patch 0002 applies to b13489 otherwise unchanged. Keep-or-drop against ggml's own kernels stays a paired `expert_matmul` run at the new pin (`GGML_CPU_IQK_MM=0` against default).

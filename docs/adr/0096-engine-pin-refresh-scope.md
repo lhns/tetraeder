@@ -96,3 +96,7 @@ ik pin `b25c3fd2` is 316 commits behind ik main (`578feec6`, 2026-12-20) [V].
 | later | ik format-keyed CPU kernels as patches (with their activation quantizer) | medium to large per family | only if the re-measure's CPU expert share is large (ADR 0095 addendum) | independent |
 
 Items 1 to 5 are one coherent chunk for one worker on one CI lane (about a day of wall time with CI [I]); 6a and 6b are two boxes for a few hours each, run in parallel.
+
+## History
+
+- 2026-12-21, work plan items 1 to 5 done on branch `engine-pin-refresh` (not merged; stays unmerged until the re-measure session ends). `vendor/PIN` and the submodule at b13489 (`b4db4ebf8`), `image_tag` `b13489-ikb25c3fd2-blb4db4ebf`; `series` is 0002, 0005, 0006 and applies clean with `patches/apply.sh`; 0002 guarded to an f32 `dst` with a test (ADR 0053 addendum); `PATCH_0004` replaced by the constant `CUDA_MMID_SKIPS_NEGATIVE_IDS = true`; the `GGML_VULKAN_SHADERC_SOURCE_DIR` environment variable is passed to cmake for offline Vulkan builds (#33639 downloads Shaderc, glslang and SPIRV-Tools while building). `f8_e4m3-f8_e4m3` stays out of `GGML_CUDA_FA_QUANTS` (node `engine-fp8-kv-fa`). Status stays Proposed until the two parity boxes (items 6a, 6b) ran; not measured.

@@ -70,3 +70,7 @@ pub fn backend_info() -> &'static CpuBackendInfo; // after llama::init()
 - ADR 0053's AVX-512 VNNI kernel is compiled into native builds on AVX-512 hosts (the box CPUs), so the box runs it without a variant selection.
 - **CI builds the 14 variants once per job.** clippy, build and test are separate Cargo build-script runs (own `OUT_DIR`), and each compiled every variant again (about 4 min each on Linux). `TETRAEDER_GGML_BUILD_DIR` (set by the CI test job, unset elsewhere) points all runs at one cmake tree, one subdirectory per configuration, so only the first compiles. (No session directory yet.)
 - CI compiles ggml through sccache (GitHub Actions cache backend, as CMake compiler launcher) because rust-cache does not keep workspace crate outputs; it is not used for the native-static job, whose `-march=native` objects must not move between runner CPUs.
+
+## Note 2026-12-21: patch 0001 superseded
+
+Upstream added `__AVX512VBMI__ GGML_AVX512_VBMI` to the MSVC branch of `ggml-cpu/CMakeLists.txt` (#34492, in b13489). Patch 0001 is dropped at the pin move (ADR 0096); `cpu_dispatch.rs` `cpu_backend_reports_variant` still covers the MSVC scoring.

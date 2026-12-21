@@ -202,6 +202,47 @@ fn q6k_mul_mat_id_decode_matches_reference() {
     check_type("q6_K");
 }
 
+/// hardware: avx512_vnni. Upstream #33024 lets MUL_MAT_ID write BF16 (`ggml_set_compute_type`); the hook
+/// writes f32 rows, so it must stand aside there (ADR 0096). The BF16 output must equal the f32 output
+/// rounded to BF16 within one BF16 step.
+#[test]
+fn bf16_dst_is_not_written_as_f32() {
+    if gate().is_none() {
+        return;
+    }
+    for name in ["q4_K", "q6_K"] {
+        let ty = Type::from_name(name).unwrap();
+        let w = make_weights(ty, 1536, 21);
+        let act = noise(1536, 22);
+        let want = run(&w, &act, 4, false);
+        let cpu = Backend::cpu(4).unwrap();
+        let wctx = Context::new(2, 0).unwrap();
+        let wt = weight_tensor(&wctx, &cpu, &w);
+        let mut sched = Sched::new(std::slice::from_ref(&cpu), 64, false).unwrap();
+        let ctx = Context::new(8, 64).unwrap();
+        ctx.set_compute_type(Type::BF16);
+        let b = ctx.new_tensor(Type::F32, &[w.ne00 as i64, 1, 1]);
+        let ids = ctx.new_tensor(Type::I32, &[USED as i64, 1]);
+        let y = ctx.mul_mat_id(wt, b, ids).set_output();
+        let mut g = ctx.new_graph(64);
+        g.expand(y);
+        sched.alloc_graph(&g).unwrap();
+        b.set_f32(&act).unwrap();
+        ids.set_i32(&used_experts()).unwrap();
+        sched.compute(&g).unwrap();
+        let raw = y.get_bytes(0, y.nbytes()).unwrap();
+        assert_eq!(raw.len(), want.len() * 2, "{name}: dst is not BF16");
+        for (i, (c, w)) in raw.chunks_exact(2).zip(&want).enumerate() {
+            let got = f32::from_bits(u32::from(u16::from_le_bytes([c[0], c[1]])) << 16);
+            let tol = w.abs() * 2f32.powi(-7) + 1e-6;
+            assert!(
+                (got - w).abs() <= tol,
+                "{name}[{i}]: BF16 dst {got} vs f32 {w}"
+            );
+        }
+    }
+}
+
 /// hardware: avx512_vnni. One row is computed by one thread whatever the split.
 #[test]
 fn iqk_is_deterministic_across_threads() {
