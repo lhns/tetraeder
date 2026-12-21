@@ -99,3 +99,4 @@ An ADR holds what was chosen: the decision, its reasons in words, and the number
 | [0091](0091-phase6-multi-node.md) | Accepted | Phase 6: nodes, the transport trait, plans across nodes as segments, replicas, failover and the exit test |
 | [0092](0092-costmodel-6-streamed-moe-segments.md) | Accepted | Cost model 6: routing as an input, the reader copy rate and the chunked offload copy for streamed MoE segments |
 | [0093](0093-parity-remaining-gaps.md) | Accepted | The remaining llama-server parity gaps: input_tokens, GET /slots, prompt arrays, continuation, response_format grammar |
+| [0095](0095-direction-after-landscape-20261221.md) | Accepted | Direction after the 2026-12-21 landscape read: placement and larger than RAM, Case S parked, baseline pin before engine pin, prefill-tail warm-up |

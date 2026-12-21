@@ -273,7 +273,7 @@ flowchart TB
 | Engine core on libllama | ✔ done · successful | Phase 1: Rust drives llama.cpp's library (libllama) for dense models; the exit test asks for prompt and generation speed within 5% of llama.cpp. |
 | Own Qwen3 MoE graph builder | ✔ done · unrated | Tetraeder builds the compute graph of the Qwen3 mixture-of-experts (MoE) model itself in Rust, one segment per MoE layer, so it can place and stream experts on its own. |
 | CPU polling set from quota | ✔ done · very-successful | Rented boxes limit CPU time by a container quota; busy-polling worker threads burned that quota and got throttled. Turning polling off under a quota removed the throttling and sped up decode. |
-| Refresh llama.cpp pin to v1.2 | ○ next | Move the engine and baseline pins to llama.cpp v1.2.0 or later and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline. |
+| Refresh the llama.cpp engine pin | ⛔ blocked | Move the engine pin (vendor/PIN commit) to a b tag at or after #34318 and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline. |
 | Builders on HIP, Vulkan and Metal | ⏸ parked | The own graph builders run on AMD (HIP), Vulkan and Apple (Metal) GPUs, with parity tests per backend; this is also when mixed GPU vendors in one setup arrive (plan features 14 and Phase 8). |
 | Own GLM graph builder | ⏸ parked | An own graph builder for the GLM model family, with parity against libllama (plan.md, Phase 8). |
 | Own DeepSeek graph builder | ⏸ parked | An own graph builder for DeepSeek-style MoE models, with a KV cache shaped for their compressed attention (MLA, multi-head latent attention) (plan.md, Phase 8). |
@@ -281,6 +281,7 @@ flowchart TB
 | Own builder for Qwen3.6 MoE | ⏸ parked | An own graph builder for qwen35moe (GatedDeltaNet layers, 256 experts, shared expert, MTP block), the first model both Tetraeder and Strata run (ADR 0085; own ADR first). |
 | One graph per decoded token | ⏸ parked | Step 2 of ADR 0064: one graph per decoded token with a host callback per layer, instead of one graph segment per MoE layer. |
 | Dense builder speed on AMX CPUs | ○ next | Measure whether the dense builder's prompt speed on Intel AMX CPUs now matches libllama's, with weights in libllama's extra buffer types (ADR 0072). |
+| Prefill-tail cache warm-up replay | ○ next | Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change. |
 | Prefetch next layer's experts | ✔ done · very-successful | While one layer computes, predict which experts the next layer will need and start reading them early. |
 | Read experts while computing | ✔ done · very-successful | An I/O service reads missing experts in the background and computes experts in the order they arrive, so disk reads overlap compute; on by default in serve. |
 | Load safetensors models directly | ⏸ parked | Load Hugging Face safetensors files with a tensor-name map per architecture, converting at load time, instead of needing a GGUF file (plan feature 49). |
@@ -321,6 +322,7 @@ flowchart TB
 | Low-bit copy drafts for itself | ⏸ parked | A low-bit copy of the same model drafts tokens and the full model checks them, so output is unchanged at a speed between the two (plan feature 52). |
 | MTP drafts through libllama | ⛔ blocked | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). |
 | Admit longest prefix hit first | ⏸ parked | When several requests wait, admit first the one with the longest cached prefix (idea from QuixiInfer). |
+| Move the baseline pin forward | ○ next | Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec. |
 | Pair against llama.cpp moe-cache-fit | ⛔ blocked | Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold. |
 | Phase 2 exit: model beyond RAM | ✔ done · successful ⚠ | Qwen3-235B, larger than the box's RAM, against the best tuned baselines: the builder passed the Phase 2 exit at decode parity with KTransformers. |
 | Tuned llama.cpp cache beat builder | ✔ fixed | The Phase 2 verdict never measured llama.cpp's own expert cache (--moe-cache-mib) as a baseline; once added, and after M1 was first declared on 2026-11-10, the cache tuned to share 0.95 led the builder, so the Phase 2 verdict's point 1 reopened and M1 waited for new sessions. |
@@ -350,7 +352,7 @@ flowchart TB
 | Pair against the Strata engine | ⏸ parked | A paired run against Strata, a reference engine for expert tiering, once both engines run one model. |
 | Session on a 48 GB box | ⏸ parked | One box session on a 48 GB card with AVX-512, for the Phase 2 follow-ups that need that hardware. |
 | Box checks for open design records | ⏸ parked | One later box session with the measurements Proposed design records still wait for, so they can be accepted or closed. |
-| Phase 6 exit Case S, rerun | ○ next | The judged Case S on a pair the finder lists (3090 plus A40 or two 3090s), under ADR 0091 and the rule log: at most two attempts that reach the download, boxes up to 4 h each (user one-off, 2026-11-26). |
+| Phase 6 exit Case S, rerun | ⏸ parked | The judged Case S on a pair the finder lists (3090 plus A40 or two 3090s), under ADR 0091 and the rule log: at most two attempts that reach the download, boxes up to 4 h each (user one-off, 2026-11-26). |
 | Windows and Linux packages, container | ⏸ parked | Installable packages for Windows and Linux, and a container image (plan feature 37, Phase 9 half). |
 | Profiling mode with CUPTI | ⏸ parked | A profiling mode that records per-kernel GPU timings from outside the engine with CUPTI (NVIDIA) or rocprof (AMD), on top of the step timing and calibration runs that exist (plan feature 43). |
 | Transport between machines | ✔ done · unrated | Phase 6 step 1 (ADR 0091), one transport trait with a TLS implementation (mutual authentication against trust anchors) and an in-process one with injected faults; the worker protocol runs over it unchanged (plan feature 16). |
@@ -378,7 +380,8 @@ flowchart TB
 
 **ci**
 
-- `engine-pin-refresh-v1-2`: Refresh llama.cpp pin to v1.2
+- `bench-baseline-pin-refresh`: Move the baseline pin forward
+- `memory-tail-warm-replay`: Prefill-tail cache warm-up replay
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
 - `planner-footprint-validator-gap`: Planner footprint against the validator
 - `engine-dense-amx`: Dense builder speed on AMX CPUs
@@ -394,7 +397,6 @@ flowchart TB
 **cluster**
 
 - `cluster-second-cold-request-empty`: Second cold request through a split plan returns an empty stream
-- `bench-phase6-exit-s-2`: Phase 6 exit Case S, rerun
 <!-- END GENERATED: ready-now -->
 
 ## Running
@@ -926,12 +928,12 @@ Generated on 2026-12-21.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [engine - engine and builders](roadmap/tracks/engine.md): 23 nodes (14 done, 2 next, 6 parked, 1 abandoned)
-- [memory - memory and streaming](roadmap/tracks/memory.md): 19 nodes (13 done, 1 next, 4 parked, 1 abandoned)
+- [engine - engine and builders](roadmap/tracks/engine.md): 23 nodes (14 done, 1 next, 1 blocked, 6 parked, 1 abandoned)
+- [memory - memory and streaming](roadmap/tracks/memory.md): 20 nodes (13 done, 2 next, 4 parked, 1 abandoned)
 - [planner - planner and cost model](roadmap/tracks/planner.md): 30 nodes (19 done, 4 next, 3 blocked, 4 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
 - [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 1 next, 2 blocked, 7 parked)
-- [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 58 nodes (43 done, 3 next, 5 blocked, 6 parked, 1 abandoned)
+- [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 59 nodes (43 done, 3 next, 5 blocked, 7 parked, 1 abandoned)
 - [ops - operations](roadmap/tracks/ops.md): 16 nodes (14 done, 2 parked)
 - [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (38 done, 3 next, 1 blocked, 5 parked)
 <!-- END GENERATED: tracks -->

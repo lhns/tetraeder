@@ -9,7 +9,7 @@ You set limits such as a target tok/s, a quality floor and which devices it may 
 - Rules for contributors and agents: [AGENTS.md](AGENTS.md)
 - Tests, benchmarks, build modes and the testing roadmap: [docs/testing.md](docs/testing.md)
 
-Status (2026-12-21): M1 reached 2026-11-14 and M2 (own KV cache and batching, own executor and multi-GPU) is done. M3 (Phase 6, several machines) has every part built and tested in CI; its judged two-machine session (Case S, ADR 0091) has no verdict yet: 16 attempts on rented pairs to 2026-12-01 ended before the model download on host properties, link jitter and tooling. The llama.cpp pin (b12426) is 1133 commits behind mainline, whose MoE cache and drafting moved a lot since (see "Related engines"). Order and state of all work: [docs/roadmap.md](docs/roadmap.md).
+Status (2026-12-21): M1 reached 2026-11-14 and M2 (own KV cache and batching, own executor and multi-GPU) is done. M3 (Phase 6, several machines) has every part built and tested in CI; its judged two-machine session (Case S, ADR 0091) has no verdict: 16 sessions with about ten rented pairs to 2026-12-01 ended before the model download on host properties, link jitter and tooling, and the pair search is parked (ADR 0095). The llama.cpp pin (b12426) is 1133 commits behind mainline, whose MoE cache and drafting moved a lot since (see "Related engines"). Direction since 2026-12-21: [ADR 0095](docs/adr/0095-direction-after-landscape-20261221.md). Order and state of all work: [docs/roadmap.md](docs/roadmap.md).
 
 Targets Windows and Linux. Build and test: `cargo build --workspace && cargo test --workspace`.
 
@@ -64,7 +64,7 @@ Engines this repo builds on, measures against or reads for ideas. Versions are t
 
 | Engine | How we use it | Our version | Upstream on 2026-12-21 |
 |---|---|---|---|
-| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Vendored ggml and libllama (patch queue, `docs/sources.md`); baseline with its expert cache; behavior parity target | b12426 | b13559 (v1.2.0): MTP and DFlash2 drafting, `--moe-cache-fit` |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Vendored ggml and libllama (patch queue, `docs/sources.md`); baseline with its expert cache; behavior parity target | b12426 | b13559: MTP and DFlash2 drafting (milestones v1.1.0 and v1.2.0), `--moe-cache-fit` (#34318, merged 2026-12-17, after v1.2.0) |
 | [ik_llama.cpp](https://github.com/ikawrakow/ik_llama.cpp) | CPU and hybrid baseline; source of the Q4_K/Q6_K AVX-512 kernel (via KTransformers) | b25c3fd2 (2026-11-01) | 316 commits later: MoE cache, MTP, new quants |
 | [KTransformers](https://github.com/kvcache-ai/ktransformers) | Baseline for big MoE on one GPU and a big-RAM CPU; kernel source | 0.7.2 | 0.7.2 (kernel breadth since) |
 | [Colibri](https://github.com/JustVugg/colibri) | Baseline for models larger than RAM | v2.1.0 | v2.4.0: CPU and GPU expert overlap, MTP and DFlash2 |
@@ -73,7 +73,7 @@ Engines this repo builds on, measures against or reads for ideas. Versions are t
 | [vLLM](https://github.com/vllm-project/vllm), [SGLang](https://github.com/sgl-project/sglang), [ExLlamaV3](https://github.com/turboderp-org/exllamav3), [mistral.rs](https://github.com/EricLBuehler/mistral.rs) | Design references in `docs/plan.md` (batching, prefix cache, quantization) | | |
 | [Speedy](https://github.com/DevDock-AI/Speedy), [Kinetic](https://github.com/Veloresearch/kinetic), [Basalt](https://github.com/jesdga95/basalt), [QuixiInfer](https://github.com/QuixiAI/QuixiInfer), [Magnitude](https://github.com/magnitudedev/magnitude) | Idea reads (`docs/notes/external-reads.md`) | | |
 | [Mantiq](https://github.com/dahanco/mantiq), [GPUStack](https://github.com/gpustack/gpustack), [QEngine](https://github.com/bpx03/QEngine) | New on 2026-12-21: per-machine calibrated tiering, heterogeneous cluster scheduling, 3090 tensor parallel; watched, not measured | | |
-| [MFlashKV](https://github.com/MiniMax-AI/MFlashKV) | GPU-initiated NVMe reads timed to when the data is needed; read-only study for our NVMe expert streaming and KV spill (2026-12-21) | | |
+| [MFlashKV](https://github.com/MiniMax-AI/MFlashKV) | Read-only study (`docs/notes/mflashkv-study.md`): its read timing comes from a retrained indexer; the prefill-tail cache warm-up is the idea we test | | |
 | [Unsloth](https://github.com/unslothai/unsloth) | Tool-call repair idea only (AGPL, no code) | | |
 
 ## Vast boxes
