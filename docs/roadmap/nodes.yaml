@@ -820,19 +820,20 @@ nodes:
   title: Prefill-tail cache warm-up replay
   track: memory
   kind: experiment
-  state: next
-  outcome: unrated
+  state: done
+  outcome: dead-end
   evidence:
+  - bench/results/tail-warm-replay-20261221/README.md
   - docs/notes/mflashkv-study.md
   - docs/adr/0095-direction-after-landscape-20261221.md
-  verdict_quote: ''
+  verdict_quote: 'tail:512 first-window synchronous miss bytes +145% against freq (112.2 against 45.9 MB per token), threshold at most 0.9x missed; replay tail-warm-replay-20261221'
   headline: 'our excess disk reads sit in the first decode window after prefill; MFlashKV seeds its cache from what the last prompt tokens selected before decode'
   depends_on:
   - ops-external-reads
   replaced_by: []
   lane: ci
-  start: ''
-  end: ''
+  start: '2026-12-21'
+  end: '2026-12-21'
   folded: []
   overview: false
   plain: 'Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change.'

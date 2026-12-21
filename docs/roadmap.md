@@ -91,9 +91,9 @@ Owner calls are the purple shape. A decided owner call is drawn in the overview 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-0 of 56 rated nodes are confirmed by the owner.
+0 of 57 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `engine-libllama`, `engine-overflow-passes`, `engine-cpu-poll`, `memory-overlap-study`, `memory-pair-groups`, `memory-prefetch`, `memory-conversion`, `memory-io-service`, `memory-low-bit-kv`, `memory-ram-freq`, `memory-ram-pool`, `memory-adaptive-tier`, `planner-quality`, `planner-core`, `planner-exit`, `planner-detector`, `planner-cost-v2`, `planner-cost-v4`, `multi-decode-toggles`, `serving-speculative`, `serving-kv-layout`, `serving-c4-gap`, `serving-prefix-save`, `bench-phase2-exit`, `bench-m1-point1`, `bench-m1-point3`, `bench-phase3b-proxy`, `bench-d2a-rerun`, `bench-pin-ab`, `bench-phase4-exit`, `bench-ttft`, `bench-s2-step0`, `bench-s3f2`, `bench-v2-verdict`, `planner-cost-model-v5`, `bench-d2a-probe`, `bench-v4a-verdict`, `bench-v4b-verdict`, `bench-d2a-30b`, `bench-ab30b`, `serving-parity-harness`, `serving-parity-sampling`, `serving-parity-fields`, `serving-parity-endpoints`, `serving-parity-libllama`, `serving-parity-remaining`, `serving-parity-tool-template`, `bench-235b-stream-predict`, `bench-regression-gate`, `planner-costmodel-stream-terms`, `bench-235b-segment-confirm`, `bench-235b-segment-confirm-2`, `planner-ep-prefill-recheck`, `bench-phase6-exit-f`, `bench-phase6-exit-s`, `memory-replay-expected-uses`.
+Not yet confirmed: `engine-libllama`, `engine-overflow-passes`, `engine-cpu-poll`, `memory-overlap-study`, `memory-tail-warm-replay`, `memory-pair-groups`, `memory-prefetch`, `memory-conversion`, `memory-io-service`, `memory-low-bit-kv`, `memory-ram-freq`, `memory-ram-pool`, `memory-adaptive-tier`, `planner-quality`, `planner-core`, `planner-exit`, `planner-detector`, `planner-cost-v2`, `planner-cost-v4`, `multi-decode-toggles`, `serving-speculative`, `serving-kv-layout`, `serving-c4-gap`, `serving-prefix-save`, `bench-phase2-exit`, `bench-m1-point1`, `bench-m1-point3`, `bench-phase3b-proxy`, `bench-d2a-rerun`, `bench-pin-ab`, `bench-phase4-exit`, `bench-ttft`, `bench-s2-step0`, `bench-s3f2`, `bench-v2-verdict`, `planner-cost-model-v5`, `bench-d2a-probe`, `bench-v4a-verdict`, `bench-v4b-verdict`, `bench-d2a-30b`, `bench-ab30b`, `serving-parity-harness`, `serving-parity-sampling`, `serving-parity-fields`, `serving-parity-endpoints`, `serving-parity-libllama`, `serving-parity-remaining`, `serving-parity-tool-template`, `bench-235b-stream-predict`, `bench-regression-gate`, `planner-costmodel-stream-terms`, `bench-235b-segment-confirm`, `bench-235b-segment-confirm-2`, `planner-ep-prefill-recheck`, `bench-phase6-exit-f`, `bench-phase6-exit-s`, `memory-replay-expected-uses`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -285,7 +285,6 @@ flowchart TB
 | Prefetch depth 1 against 2 | ○ next | Offline in the timed replay (crates/memory/src/replay/timed.rs models reads against deadlines in virtual time): prefetch depth 1 (the default, qwen3moe.rs) against 2 on the saved 235B trace, read waits per layer step against the compute window. |
 | Measure the prefix disk tier | ⏸ parked | Measure --cache-disk restores against recompute on a box, including a shared drive with expert reads (spill writes competing with them), and check now, from scheduler/src/prefix_disk.rs, that a restore prices load against recompute like cluster-remote-kv. |
 | Time the GPU expert group | ○ next | A probe arm (not a timed arm) that runs each layer's VRAM expert group as a standalone synchronous graph and sums it, with vram_pair_share, testable on the CPU; the re-measure box carries it. It decides the ADR 0050 stage 2 reopen gate (at least 5 ms and 3% of the step at the planner's VRAM share). |
-| Prefill-tail cache warm-up replay | ○ next | Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change. |
 | Prefetch next layer's experts | ✔ done · very-successful | While one layer computes, predict which experts the next layer will need and start reading them early. |
 | Read experts while computing | ✔ done · very-successful | An I/O service reads missing experts in the background and computes experts in the order they arrive, so disk reads overlap compute; on by default in serve. |
 | Load safetensors models directly | ⏸ parked | Load Hugging Face safetensors files with a tensor-name map per architecture, converting at load time, instead of needing a GGUF file (plan feature 49). |
@@ -398,7 +397,6 @@ flowchart TB
 - `planner-kv-slot-prize`: KV against expert slots prize
 - `memory-prefetch-depth-replay`: Prefetch depth 1 against 2
 - `memory-gpu-group-probe`: Time the GPU expert group
-- `memory-tail-warm-replay`: Prefill-tail cache warm-up replay
 - `engine-fp8-kv-fa`: FP8 KV in flash attention
 - `ops-rebase-weekly-failing`: Weekly rebase job keeps failing
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
@@ -459,11 +457,12 @@ Generated on 2026-12-21.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 4 done</summary>
+<details><summary><b>Dec 2026</b>: 5 done</summary>
 
 - `cluster-case-s-scout-keep`: Scout box kept as box a (✔ done · unrated). After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.
 - `cluster-fetch-check-early-stop`: Fetch check after early stop (✔ fixed). Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.
 - `memory-overlap-study`: Study CPU and GPU expert overlap (✔ done · dead-end). Read-only study of Colibri v2.3 (CPU expert compute during the GPU step, prefetch beside the step), ik_llama.cpp #3060 (GPU and CPU overlap), SolidAttention (FAST 2026) and Janus; verdict whether to build ADR 0050 stage 2 (GPU group asynchronous, designed, built only on evidence) and what ADR 0054 arrival-order compute already covers.
+- `memory-tail-warm-replay`: Prefill-tail cache warm-up replay (✔ done · dead-end). Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change.
 - `ops-external-reads`: Read other inference engines (✔ done · unrated). Read-only studies of other engines (Surogate, InferSSD, Speedy, Kinetic, Basalt, QuixiInfer) for ideas, each ranked with the test and the ADR it would change.
   - Review of Strata and Unsloth inference engines, docs updated (2026-11-05)
   - Read-only study of Surogate (expert cache, multi-GPU, prefix cache) (2026-11-17)
@@ -953,7 +952,7 @@ Generated on 2026-12-21.
 Each track has its own page with its tree, node table and per-node details.
 
 - [engine - engine and builders](roadmap/tracks/engine.md): 24 nodes (14 done, 2 next, 1 blocked, 6 parked, 1 abandoned)
-- [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (14 done, 4 next, 5 parked, 1 abandoned)
+- [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (15 done, 3 next, 5 parked, 1 abandoned)
 - [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (19 done, 5 next, 4 blocked, 5 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
 - [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 2 next, 1 blocked, 7 parked)

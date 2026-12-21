@@ -142,16 +142,36 @@ pub enum VramPolicy {
     /// whole prefill (all ubatches) when decode starts; the marker after the first ubatch is
     /// ignored.
     Prefill,
+    /// The prefill tail (ADR 0050 addendum 2026-12-21): at decode start the hot set is the
+    /// experts the last `tokens` prompt tokens selected, most recently selected first (within a
+    /// token, in router order), until the slots are full; if the tail names fewer experts than
+    /// slots, the rest comes from the whole prefill's counts as [`VramPolicy::Prefill`] would
+    /// pick. Afterwards it is static, like `Prefill`: the comparison is the seed, not admission.
+    Tail { tokens: usize },
 }
 
+/// Tail length of a bare `tail`.
+pub const TAIL_DEFAULT_TOKENS: usize = 512;
+
 impl VramPolicy {
-    /// `static`, `prefill`, `lru`, `lru:<pin share in [0, 1)>` or `freq`.
+    /// `static`, `prefill`, `tail`, `tail:<tokens>`, `lru`, `lru:<pin share in [0, 1)>` or `freq`.
     pub fn parse(s: &str) -> Result<VramPolicy, String> {
         match s {
             "static" => Ok(VramPolicy::Static),
             "lru" => Ok(VramPolicy::Lru { pin: 0.0 }),
             "freq" => Ok(VramPolicy::Freq),
             "prefill" => Ok(VramPolicy::Prefill),
+            "tail" => Ok(VramPolicy::Tail {
+                tokens: TAIL_DEFAULT_TOKENS,
+            }),
+            _ if s.starts_with("tail:") => s["tail:".len()..]
+                .parse::<usize>()
+                .ok()
+                .filter(|&n| n > 0)
+                .map(|tokens| VramPolicy::Tail { tokens })
+                .ok_or_else(|| {
+                    format!("vram policy {s:?}: tail:<tokens> needs a positive integer")
+                }),
             _ => {
                 let pin = s
                     .strip_prefix("lru:")
@@ -159,7 +179,7 @@ impl VramPolicy {
                     .filter(|v| (0.0..1.0).contains(v))
                     .ok_or_else(|| {
                         format!(
-                            "vram policy {s:?}: expected static, prefill, lru, lru:<pin share in [0, 1)> or freq"
+                            "vram policy {s:?}: expected static, prefill, tail[:<tokens>], lru, lru:<pin share in [0, 1)> or freq"
                         )
                     })?;
                 Ok(VramPolicy::Lru { pin })
@@ -174,6 +194,7 @@ impl VramPolicy {
             VramPolicy::Lru { pin } => format!("lru:{pin}"),
             VramPolicy::Freq => "freq".into(),
             VramPolicy::Prefill => "prefill".into(),
+            VramPolicy::Tail { tokens } => format!("tail:{tokens}"),
         }
     }
 }
@@ -535,6 +556,8 @@ struct Sim<'a, 't> {
     vram: SlotCache,
     ram: Ram,
     counts: Vec<Vec<u64>>,
+    /// `VramPolicy::Tail`: per layer, the routing of the last prefill tokens, token-major.
+    tail: Vec<VecDeque<u16>>,
     freq_pins: Vec<Vec<u32>>,
     /// The frequency pins are held in decode steps only: a prefill step may route more distinct
     /// experts than the unpinned slots hold, and the engine cannot serve a miss without a slot.
@@ -620,6 +643,7 @@ impl<'a, 't> Sim<'a, 't> {
                 .profile
                 .clone()
                 .unwrap_or_else(|| vec![vec![0; ne]; layers]),
+            tail: vec![VecDeque::new(); layers],
             freq_pins: vec![Vec::new(); layers],
             pins_on: false,
             prefetched: vec![vec![false; ne]; layers],
@@ -976,9 +1000,61 @@ impl<'a, 't> Sim<'a, 't> {
         }
     }
 
+    /// The policies that pick the hot set when decode starts and ignore the marker.
+    fn hot_at_decode_start(&self) -> bool {
+        matches!(
+            self.cfg.vram_policy,
+            VramPolicy::Prefill | VramPolicy::Tail { .. }
+        )
+    }
+
+    /// `VramPolicy::Tail`: the distinct experts of the layer's recorded tail, newest token first,
+    /// then (if the slots are not full) the top of the prefill's counts that the tail missed.
+    fn tail_hot(&self, il: usize, k: u32) -> Vec<u32> {
+        let n_used = (self.h.n_used as usize).max(1);
+        let ids: Vec<u16> = self.tail[il].iter().copied().collect();
+        let mut hot: Vec<u32> = Vec::new();
+        let mut seen = vec![false; self.h.n_expert as usize];
+        'tokens: for token in ids.rchunks(n_used) {
+            for &e in token {
+                if hot.len() >= k as usize {
+                    break 'tokens;
+                }
+                if !std::mem::replace(&mut seen[e as usize], true) {
+                    hot.push(u32::from(e));
+                }
+            }
+        }
+        if hot.len() < k as usize {
+            let rest = hot_from_counts(&self.counts[il], self.h.n_expert);
+            hot.extend(
+                rest.into_iter()
+                    .filter(|&e| !seen[e as usize])
+                    .take(k as usize - hot.len()),
+            );
+        }
+        hot
+    }
+
+    /// Keep the last `tokens` prefill tokens' routing of the layer (token-major, newest last).
+    fn record_tail(&mut self, il: usize, ids: &[u16]) {
+        let VramPolicy::Tail { tokens } = self.cfg.vram_policy else {
+            return;
+        };
+        if self.phase != PREFILL {
+            return;
+        }
+        let cap = tokens * (self.h.n_used as usize).max(1);
+        let t = &mut self.tail[il];
+        t.extend(ids.iter().skip(ids.len().saturating_sub(cap)));
+        while t.len() > cap {
+            t.pop_front();
+        }
+    }
+
     /// `Qwen3Moe::refresh_hot_set`.
     fn hot_refresh(&mut self) {
-        if self.cfg.vram_policy != VramPolicy::Prefill {
+        if !self.hot_at_decode_start() {
             self.build_hot_set();
         }
     }
@@ -989,7 +1065,10 @@ impl<'a, 't> Sim<'a, 't> {
         self.set_event();
         for il in self.lo..self.hi {
             let active = self.vram.layer(il).active();
-            let hot = hot_from_counts(&self.counts[il], active);
+            let hot = match self.cfg.vram_policy {
+                VramPolicy::Tail { .. } => self.tail_hot(il, active),
+                _ => hot_from_counts(&self.counts[il], active),
+            };
             // `lru` pins only part of the hot set; the rest is a warm start.
             let pins = match self.cfg.vram_policy {
                 VramPolicy::Lru { pin } => {
@@ -1095,10 +1174,7 @@ impl<'a, 't> Sim<'a, 't> {
             let phase = if s.n_tokens == 1 { DECODE } else { PREFILL };
             // `prefill`: the hot set from the counts of the whole prefill, as decode starts (its
             // loads count in the prefill phase, like a marker's).
-            if phase == DECODE
-                && self.decode_steps == 0
-                && self.cfg.vram_policy == VramPolicy::Prefill
-            {
+            if phase == DECODE && self.decode_steps == 0 && self.hot_at_decode_start() {
                 self.build_hot_set();
             }
             self.phase = phase;
@@ -1137,6 +1213,7 @@ impl<'a, 't> Sim<'a, 't> {
         let mut pairs_of = vec![0u32; self.h.n_expert as usize];
         let mut distinct = Vec::new();
         let mut vram_pairs = 0u64;
+        self.record_tail(il, &s.ids);
         for &e in &s.ids {
             self.counts[il][e as usize] += 1;
             pairs_of[e as usize] += 1;
