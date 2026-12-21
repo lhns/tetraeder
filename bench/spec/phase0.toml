@@ -16,7 +16,7 @@ seed = 20240601
 
 [pins]
 # Commits the binaries must come from; the harness records the build_commit llama-bench reports next to these.
-llama_cpp = "fc504f91d8cfdfcd9b0fedcf14600fd2b0e63420"   # vendor/llama.cpp submodule
+llama_cpp = "b4db4ebf88c515e9d525c4065748741e0912e829"   # vendor/llama.cpp submodule (b13489; fc504f91d, b12426, until 2026-12-21)
 ik_llama_cpp = "pending"                                # baseline added when its exit test needs it
 tetraeder = "HEAD"                                      # recorded as env.git_commit
 

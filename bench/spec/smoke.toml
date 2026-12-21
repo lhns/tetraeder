@@ -12,7 +12,7 @@ page_cache = "warm"
 seed = 7
 
 [pins]
-llama_cpp = "fc504f91d8cfdfcd9b0fedcf14600fd2b0e63420"
+llama_cpp = "b4db4ebf88c515e9d525c4065748741e0912e829"
 
 [workload]
 batch = 512
