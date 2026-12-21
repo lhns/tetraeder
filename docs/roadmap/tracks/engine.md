@@ -24,6 +24,7 @@ flowchart TB
     engine_pin_b12426["✔ Move to llama.cpp<br/>b12426"]
     engine_exit_segment_harness["✔ Exit segment harness"]
     engine_avx_drift_skip>"✔ AVX drift skip in<br/>spec tests"]
+    engine_fp8_kv_fa["○ FP8 KV in flash<br/>attention"]
     engine_pin_refresh["⛔ Refresh the<br/>llama.cpp engine pin"]
     engine_backend_parity["⏸ Builders on HIP,<br/>Vulkan and Metal"]
     engine_glm_builder["⏸ Own GLM graph<br/>builder"]
@@ -44,15 +45,15 @@ flowchart TB
     engine_cpu_poll ~~~ engine_pin_b12426
     engine_dense_builder ~~~ engine_exit_segment_harness
     engine_gpu_tolerance ~~~ engine_avx_drift_skip
-    engine_pin_b12426 ~~~ engine_pin_refresh
-    engine_exit_segment_harness ~~~ engine_backend_parity
-    engine_avx_drift_skip ~~~ engine_glm_builder
+    engine_pin_b12426 ~~~ engine_fp8_kv_fa
+    engine_exit_segment_harness ~~~ engine_pin_refresh
+    engine_avx_drift_skip ~~~ engine_backend_parity
+    engine_fp8_kv_fa ~~~ engine_glm_builder
     engine_pin_refresh ~~~ engine_deepseek_builder
     engine_backend_parity ~~~ engine_bitnet_builder
     engine_glm_builder ~~~ engine_qwen35moe_builder
     engine_deepseek_builder ~~~ engine_one_graph_per_token
     engine_bitnet_builder ~~~ engine_dense_amx
-    engine_qwen35moe_builder ~~~ engine_dense_amx
     engine_moe_builder --> engine_cpu_threadpool
     engine_moe_builder --> engine_cuda_graphs
     engine_kt_gap --> engine_isa_dispatch
@@ -84,9 +85,9 @@ flowchart TB
     class engine_moe_builder,engine_cpu_threadpool,engine_cuda_graphs,engine_kt_gap,engine_isa_dispatch,engine_iqk_kernels,engine_decode_dispatch,engine_dense_builder,engine_gpu_tolerance,engine_pin_b12426,engine_exit_segment_harness unrated
     class engine_overflow_passes dead
     class engine_cpu_poll vsucc
+    class engine_fp8_kv_fa,engine_dense_amx next
     class engine_pin_refresh blocked
     class engine_backend_parity,engine_glm_builder,engine_deepseek_builder,engine_bitnet_builder,engine_qwen35moe_builder,engine_one_graph_per_token parked
-    class engine_dense_amx next
 ```
 <!-- END GENERATED: track-engine -->
 
@@ -107,7 +108,8 @@ flowchart TB
 | `engine-cpu-poll` | CPU polling set from quota | feature | none | done | very-successful | 2026-11-12 | 2026-11-15 | engine-cpu-threadpool |  |  | decodes 1.30x | docs/adr/0061-cpu-threadpool-polling-from-the-cgroup-quota.md; bench/results/20261112e/README.md |
 | `engine-dense-builder` | Own Qwen3 dense builder | feature | none | done | unrated | 2026-11-14 | 2026-11-16 | engine-moe-builder |  |  |  | docs/adr/0066-own-qwen3-dense-builder.md; docs/adr/0072-dense-builder-cpu-weights-in-extra-buffer-types.md |
 | `engine-gpu-tolerance` | GPU parity anchored on libllama | feature | none | done | unrated | 2026-11-15 | 2026-11-17 |  |  |  |  | docs/adr/0071-gpu-logit-tolerance-relative-anchored-to-libllama.md |
-| `engine-pin-refresh` | Refresh the llama.cpp engine pin | feature | ci | blocked | unrated |  |  | bench-moe-cache-fit-pair |  |  | the engine pin b12426 is 1133 commits behind b13559 (ggml 1.3.0): drafting and the reworked MoE cache are upstream, and 35 deprecated functions and the old llama_batch are gone | docs/notes/external-reads.md; vendor/PIN; docs/adr/0095-direction-after-landscape-20261221.md |
+| `engine-fp8-kv-fa` | FP8 KV in flash attention | feature | ci | next | unrated |  |  | memory-kv-auto |  |  | the CUDA FP8 E4M3 KV kernels are at the pin, but GGML_CUDA_FA_QUANTS in build.rs lists only q4_0, q8_0, f16, bf16 and q8_0-q4_0 | crates/ggml-sys/build.rs; docs/adr/0095-direction-after-landscape-20261221.md |
+| `engine-pin-refresh` | Refresh the llama.cpp engine pin | feature | ci | blocked | unrated |  |  | bench-baseline-pin-refresh |  |  | three of six patches are upstream at b13489, 0002 needs a guard, none of the 316 API names we use changed; the cost is the patch queue, re-recorded goldens and two parity boxes | docs/notes/external-reads.md; vendor/PIN; docs/adr/0095-direction-after-landscape-20261221.md; docs/adr/0096-engine-pin-refresh-scope.md |
 | `engine-pin-b12426` | Move to llama.cpp b12426 | feature | none | done | unrated | 2026-11-16 | 2026-11-18 | bench-pin-ab |  |  |  | docs/adr/0073-engine-pin-b12426.md; vendor/PIN |
 | `engine-avx-drift-skip` | AVX drift skip in spec tests | defect | ci | done | unrated | 2026-11-26 | 2026-11-27 |  |  |  | K-quant drift skipped on every 256-bit AVX tier | docs/adr/0073-engine-pin-b12426.md; crates/scheduler/tests/spec_builder.rs |
 | `engine-backend-parity` | Builders on HIP, Vulkan and Metal | feature | none | parked | unrated |  |  | engine-dense-builder, engine-moe-builder |  |  |  |  |
@@ -135,7 +137,8 @@ flowchart TB
 | `engine-cpu-poll` | CPU polling set from quota | cpu_poll 0 removes quota throttling (0.80-0.98 to 0.05) and decodes 1.30x, tq4 and huge pages do not help | decodes 1.30x | Rented boxes limit CPU time by a container quota; busy-polling worker threads burned that quota and got throttled. Turning polling off under a quota removed the throttling and sped up decode. |  |  |  |  |  |
 | `engine-dense-builder` | Own Qwen3 dense builder | parity tests against libllama (bitwise on CPU) |  | Phase 4: Tetraeder's own graph builder for dense Qwen3 models (the judged path of the Phase 4 test), sharing one attention module with the MoE builder and matching libllama's logits. |  |  |  |  |  |
 | `engine-gpu-tolerance` | GPU parity anchored on libllama | gpu-smoke2's failures are F16 kernel noise at the fixtures' logit scale (11 to 15) |  | GPU logits never match the CPU bit for bit; the parity tests now allow the gap libllama itself shows between CUDA and CPU, relative to the logit scale. |  |  |  |  |  |
-| `engine-pin-refresh` | Refresh the llama.cpp engine pin |  | the engine pin b12426 is 1133 commits behind b13559 (ggml 1.3.0): drafting and the reworked MoE cache are upstream, and 35 deprecated functions and the old llama_batch are gone | Move the engine pin (vendor/PIN commit) to a b tag at or after #34318 and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline. | From the 2026-12-21 read. ADR 0095 (advisor, delegated by the owner 2026-12-21): scoped read-only first (each of the six patches against the target, the ggml-sys API breaks), built only after bench-moe-cache-fit-pair decides what it is for; never during a judged session. |  |  |  |  |
+| `engine-fp8-kv-fa` | FP8 KV in flash attention |  | the CUDA FP8 E4M3 KV kernels are at the pin, but GGML_CUDA_FA_QUANTS in build.rs lists only q4_0, q8_0, f16, bf16 and q8_0-q4_0 | Add f8_e4m3-f8_e4m3 to the flash-attention KV formats the build compiles, with a parity test, so FP8 KV is a fourth format for --kv auto and the KV prize; independent of the engine rebase. | ADR 0095 correction 2026-12-21 (advisor, delegated by the owner). Small. |  |  |  |  |
+| `engine-pin-refresh` | Refresh the llama.cpp engine pin |  | three of six patches are upstream at b13489, 0002 needs a guard, none of the 316 API names we use changed; the cost is the patch queue, re-recorded goldens and two parity boxes | Move the engine pin (vendor/PIN commit) to b13489, the baseline tag: drop patches 0001, 0003 and 0004 (upstream as #34492, #32378, #33618), guard 0002 for BF16 output (#33024), keep 0005 and 0006, re-record the greedy goldens on both OSes, and run GPU parity on two boxes (one GPU on an AVX-512 host, two GPUs); never during a judged session. | ADR 0095 correction and ADR 0096 (advisor, delegated by the owner 2026-12-21): the CI part starts when lane l2 is free after the replay chain, branched from main after the baseline merge, and stays unmerged until the re-measure session ends. |  |  |  |  |
 | `engine-pin-b12426` | Move to llama.cpp b12426 |  |  | The engine is built on a pinned llama.cpp release; moving the pin from b11976 to b12426 picked up upstream speedups the baseline already had. |  |  |  |  |  |
 | `engine-avx-drift-skip` | AVX drift skip in spec tests | CI run 45895321742 success; DL sse42 5 strict passes, DL ivybridge 5 skipped, native avx 5 skipped | K-quant drift skipped on every 256-bit AVX tier | The five spec_builder CPU failures on the AVX-only docker host were the ADR 0073 K-quant batch drift, not a regression; the tests now skip on any AVX tier without AVX-512 and assert bit equality only without AVX. |  |  |  |  |  |
 | `engine-backend-parity` | Builders on HIP, Vulkan and Metal |  |  | The own graph builders run on AMD (HIP), Vulkan and Apple (Metal) GPUs, with parity tests per backend; this is also when mixed GPU vendors in one setup arrive (plan features 14 and Phase 8). | Parked: Phase 8 runs in parallel with M3 and M4, after M2 (plan.md, Roadmap); nothing is scheduled. Needs AMD and Apple hardware, which Vast does not rent here. Done when: parity per backend and split point. |  |  |  |  |

@@ -151,3 +151,5 @@ The status stays Proposed; step 2 is not built.
 The dispatch floor and the end-to-end part ran on a 4-CPU CI runner without a quota (`ci-overhead-20261114`): poll 0 wake-ups cost more per kickoff than poll 50 after an idle gap, barriers cost the same either way, the segment scheduler was no slower end to end and greedy tokens were equal. Oversubscribing the CPUs costs far more per kickoff, so the pool must never exceed the quota.
 
 The 26-thread cost is not measurable on a 4-CPU runner. `20261113o` ran the builder at poll 0 (auto, ADR 0061: quota below the host) while KTransformers busy-spins; with headroom under the quota, poll 50 is the cheap arm: the next point-3 box runs `main-overlap-poll50` and its repeat interleaved with `main-overlap`, and reads `throttled_share`.
+
+**Note 2026-12-21:** `ggml_backend_sched_prefetch_inputs` is already in the pinned ggml (`ggml-backend.cpp:2155`, called at `:2244`), so "backport `prefetch_inputs`" above is out of date (`docs/notes/overlap-study.md`).

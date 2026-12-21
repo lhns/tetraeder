@@ -47,7 +47,10 @@ flowchart TB
     bench_phase6_loopback_f_flake>"✔ Case F loopback<br/>fault timing flake"]
     bench_phase6_exit_s("✔ Phase 6 exit Case S,<br/>judged")
     bench_baseline_pin_refresh["○ Move the baseline<br/>pin forward"]
+    bench_colibri_repin["⛔ Re-pin Colibri to<br/>v2.4"]
     bench_moe_cache_fit_pair[/"⛔ Pair against<br/>llama.cpp moe-cache-<br/>fit"/]
+    bench_inferssd_pair[/"⏸ Pair against<br/>InferSSD"/]
+    bench_planner_vs_manual[/"⛔ Planner against<br/>manual on one box"/]
     bench_30b_c4_gap[/"○ 30B concurrency-4<br/>gap"/]
     bench_phase8_exit("⏸ Phase 8 exit: parity<br/>per backend")
     bench_phase9_exit("⏸ Phase 9 exit:<br/>feature tests")
@@ -57,6 +60,7 @@ flowchart TB
     bench_d1_session("⏸ Session on a 48 GB<br/>box")
     bench_open_records("⏸ Box checks for open<br/>design records")
     bench_phase6_exit_s_2("⏸ Phase 6 exit Case S,<br/>rerun")
+    bench_gpustack_baseline[/"⏸ GPUStack as cluster<br/>baseline"/]
     bench_phase6_exit("⛔ Phase 6 exit: multi-<br/>node test")
     bench_phase7_exit("⛔ Phase 7 exit: day-<br/>long trace")
     bench_harness ~~~ bench_phase2_exit
@@ -101,10 +105,14 @@ flowchart TB
     bench_phase6_exit_f ~~~ bench_phase6_loopback_f_flake
     bench_phase6_clock_offset ~~~ bench_phase6_exit_s
     bench_phase6_serve_node_state ~~~ bench_baseline_pin_refresh
-    bench_phase6_loopback_f_flake ~~~ bench_moe_cache_fit_pair
-    bench_phase6_exit_s ~~~ bench_30b_c4_gap
-    bench_baseline_pin_refresh ~~~ bench_phase8_exit
-    bench_moe_cache_fit_pair ~~~ bench_phase9_exit
+    bench_phase6_loopback_f_flake ~~~ bench_colibri_repin
+    bench_phase6_exit_s ~~~ bench_moe_cache_fit_pair
+    bench_baseline_pin_refresh ~~~ bench_moe_cache_fit_pair
+    bench_colibri_repin ~~~ bench_inferssd_pair
+    bench_moe_cache_fit_pair ~~~ bench_planner_vs_manual
+    bench_moe_cache_fit_pair ~~~ bench_30b_c4_gap
+    bench_inferssd_pair ~~~ bench_phase8_exit
+    bench_planner_vs_manual ~~~ bench_phase9_exit
     bench_30b_c4_gap ~~~ bench_spec_rerun
     bench_phase8_exit ~~~ bench_magnitude_q36
     bench_phase9_exit ~~~ bench_strata_pairing
@@ -112,7 +120,7 @@ flowchart TB
     bench_magnitude_q36 ~~~ bench_open_records
     bench_strata_pairing ~~~ bench_phase6_exit_s_2
     bench_d1_session ~~~ bench_phase6_exit_s_2
-    bench_open_records ~~~ bench_phase6_exit_s_2
+    bench_open_records ~~~ bench_gpustack_baseline
     bench_phase6_exit_s_2 ~~~ bench_phase6_exit
     bench_phase6_exit_s_2 ~~~ bench_phase7_exit
     bench_harness --> bench_phase2_exit
@@ -141,14 +149,18 @@ flowchart TB
     bench_phase6_rehearsal_2 --> bench_phase6_serve_node_state
     bench_phase6_exit_f --> bench_phase6_loopback_f_flake
     bench_phase6_rehearsal_2 --> bench_phase6_exit_s
+    bench_baseline_pin_refresh --> bench_colibri_repin
     bench_baseline_pin_refresh --> bench_moe_cache_fit_pair
+    bench_moe_cache_fit_pair --> bench_inferssd_pair
+    bench_moe_cache_fit_pair --> bench_planner_vs_manual
     bench_v2_verdict --> bench_30b_c4_gap
     bench_v4a_verdict --> bench_30b_c4_gap
     bench_ab30b --> bench_30b_c4_gap
     bench_strata_q36 --> bench_magnitude_q36
     bench_ttft --> bench_open_records
+    bench_phase6_exit_s_2 --> bench_gpustack_baseline
     bench_phase6_exit_s_2 --> bench_phase6_exit
-    linkStyle 57,68 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 61,72 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -170,8 +182,8 @@ flowchart TB
     class bench_v4b_verdict dead
     class bench_235b_stream_predict bad
     class bench_baseline_pin_refresh,bench_30b_c4_gap,bench_magnitude_q36 next
-    class bench_moe_cache_fit_pair,bench_phase6_exit,bench_phase7_exit blocked
-    class bench_phase8_exit,bench_phase9_exit,bench_spec_rerun,bench_strata_pairing,bench_d1_session,bench_open_records,bench_phase6_exit_s_2 parked
+    class bench_colibri_repin,bench_moe_cache_fit_pair,bench_planner_vs_manual,bench_phase6_exit,bench_phase7_exit blocked
+    class bench_inferssd_pair,bench_phase8_exit,bench_phase9_exit,bench_spec_rerun,bench_strata_pairing,bench_d1_session,bench_open_records,bench_phase6_exit_s_2,bench_gpustack_baseline parked
 ```
 <!-- END GENERATED: track-bench -->
 
@@ -181,6 +193,10 @@ flowchart TB
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | `bench-baseline-pin-refresh` | Move the baseline pin forward | feature | ci | next | unrated |  |  | engine-pin-b12426 |  |  | the llama.cpp baseline (vendor/PIN baseline_commit, b12426) predates the reworked MoE cache and --moe-cache-fit (#34318, merged 2026-12-17) | vendor/PIN; docs/adr/0095-direction-after-landscape-20261221.md |
+| `bench-colibri-repin` | Re-pin Colibri to v2.4 | feature | ci | blocked | unrated |  |  | bench-baseline-pin-refresh |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md; docs/notes/external-reads.md; scripts/colibri_build.sh |
+| `bench-inferssd-pair` | Pair against InferSSD | experiment | box | parked | unrated |  |  | bench-moe-cache-fit-pair |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md; docs/notes/external-reads.md; docs/notes/inferssd-study.md |
+| `bench-gpustack-baseline` | GPUStack as cluster baseline | experiment | box | parked | unrated |  |  | bench-phase6-exit-s-2 |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md; docs/notes/external-reads.md |
+| `bench-planner-vs-manual` | Planner against manual on one box | experiment | box | blocked | unrated |  |  | bench-moe-cache-fit-pair |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md |
 | `bench-moe-cache-fit-pair` | Pair against llama.cpp moe-cache-fit | experiment | box | blocked | unrated |  |  | bench-baseline-pin-refresh |  |  | our larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache; llama.cpp now picks its cache arguments itself (--moe-cache-fit, #34318) with pipelined direct I/O and pinned experts | docs/notes/external-reads.md; docs/adr/0095-direction-after-landscape-20261221.md |
 | `bench-harness` | Paired benchmark harness, baselines | tooling | none | done | unrated | 2026-10-30 | 2026-11-15 | ops-foundations |  |  |  | docs/testing.md; docs/adr/0058-decode-io-attribution.md |
 | `bench-noise-bands` | Measured noise bands per GPU | tooling | none | done | unrated | 2026-11-09 | 2026-11-11 | bench-harness |  |  |  | docs/testing.md |
@@ -245,7 +261,11 @@ flowchart TB
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
 | `bench-baseline-pin-refresh` | Move the baseline pin forward |  | the llama.cpp baseline (vendor/PIN baseline_commit, b12426) predates the reworked MoE cache and --moe-cache-fit (#34318, merged 2026-12-17) | Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec. |  |  |  |  |  |
-| `bench-moe-cache-fit-pair` | Pair against llama.cpp moe-cache-fit |  | our larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache; llama.cpp now picks its cache arguments itself (--moe-cache-fit, #34318) with pipelined direct I/O and pinned experts | Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold. | Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6). |  |  |  |  |
+| `bench-colibri-repin` | Re-pin Colibri to v2.4 |  |  | Move the Colibri baseline from v2.1.0 to v2.4.0 after checking it still runs the Qwen3-235B GGUF and that the bump needs no image rebuild; it rides the 235B session only if the stage budget fits. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high: Colibri v2.3 and v2.4 compete directly in the larger-than-RAM niche. |  |  |  |  |
+| `bench-inferssd-pair` | Pair against InferSSD |  |  | A beyond-RAM pairing against InferSSD, after checking it runs our model. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low. |  |  |  |  |
+| `bench-gpustack-baseline` | GPUStack as cluster baseline |  |  | When multi-node resumes, a well-tuned GPUStack setup over the same machines as the manual-cluster baseline for the planner across hosts. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low. |  |  |  |  |
+| `bench-planner-vs-manual` | Planner against manual on one box |  |  | The niche claim on one box: the planner pick against llama.cpp --moe-cache-fit and a hand-tuned setup on mixed single-box configs (GPU count, VRAM, RAM, disk), worst pair counted. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high; split out of bench-moe-cache-fit-pair so each node has one verdict. |  |  |  |  |
+| `bench-moe-cache-fit-pair` | Pair against llama.cpp moe-cache-fit |  | our larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache; llama.cpp now picks its cache arguments itself (--moe-cache-fit, #34318) with pipelined direct I/O and pinned experts | Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold. | Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step: read wait, cpu_ready and cpu_landed from the ADR 0054 parts, the CPU part of CPU segments, the per-layer GPU time at two VRAM shares, and the GPU expert group from memory-gpu-group-probe if it is built in time (corrected 2026-12-21: no existing field gives it), which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine. |  |  |  |  |
 | `bench-harness` | Paired benchmark harness, baselines |  |  | Runs Tetraeder and baseline engines (llama.cpp with its expert cache, ik_llama.cpp, KTransformers, Colibri) in interleaved pairs on one box with the same threads, quality gate and decode I/O attribution. |  |  |  |  |  |
 | `bench-noise-bands` | Measured noise bands per GPU |  |  | Same-engine A/A pairs measure how much a GPU class varies run to run; verdicts and regressions are judged beyond that band. |  |  |  |  |  |
 | `bench-phase2-exit` | Phase 2 exit: model beyond RAM | ADR 0045: Phase 2 exit verdict (pass; decode parity with KTransformers on the 91.6 GB box) |  | Qwen3-235B, larger than the box's RAM, against the best tuned baselines: the builder passed the Phase 2 exit at decode parity with KTransformers. |  |  |  |  |  |
