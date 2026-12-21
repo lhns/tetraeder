@@ -11,21 +11,27 @@ ROOT = Path(__file__).resolve().parent.parent
 SESSION = (ROOT / "scripts" / "session.sh").read_text(encoding="utf-8")
 
 
-def remeasure_stages() -> list[str]:
+def remeasure_stages(six: bool) -> list[str]:
     branch = SESSION.split("    remeasure)\n", 1)[1].split("      ;;\n", 1)[0]
-    parts = re.findall(r'stages="(?:\$stages )?([^"$]*)"', branch)
-    return " ".join(parts).split()
+    block = branch.split('if [ "${REMEASURE_HOURS:-4}" = 6 ]; then', 1)[1]
+    then, rest = block.split("        else\n", 1)
+    part = then if six else rest.split("        fi\n", 1)[0]
+    return " ".join(re.findall(r'stages="(?:\$stages )?([^"$]*)"', part)).split()
 
 
-def test_order_puts_the_anchor_tail_last() -> None:
-    s = remeasure_stages()
-    assert s[:7] == ["disk-curve", "moe-tune", "main-prefetch", "llamacpp-cache-fit", "llamacpp-cache", "main-repeat", "llamacpp-cache-fit-repeat"]
-    assert s[-3:] == ["llamacpp-cache-anchor", "llamacpp-cache-anchor-repeat", "main-prefetch-gpugroup"]
-    assert len(s) == len(set(s)) == 11
+def test_6h_order_puts_the_anchor_last() -> None:
+    s = remeasure_stages(True)
+    assert s == ["disk-curve", "moe-tune", "main-prefetch", "llamacpp-cache-fit", "llamacpp-cache", "main-repeat",
+                 "llamacpp-cache-fit-repeat", "llamacpp-cache-repeat", "main-prefetch-gpugroup", "llamacpp-cache-anchor"]
+
+
+def test_4h_is_the_fit_pair_only() -> None:
+    assert remeasure_stages(False) == ["disk-curve", "main-prefetch", "llamacpp-cache-fit", "main-repeat",
+                                       "llamacpp-cache-fit-repeat", "main-prefetch-gpugroup"]
 
 
 def test_names_are_known() -> None:
-    assert not unknown(remeasure_stages(), KNOWN)
+    assert not unknown(remeasure_stages(True) + remeasure_stages(False), KNOWN)
 
 
 def test_smoke_gates_the_download() -> None:
@@ -34,5 +40,7 @@ def test_smoke_gates_the_download() -> None:
     assert "SESSION_ABORT" in branch
 
 
-def test_budget_within_the_4h_cap() -> None:
-    assert re.search(r"remeasure\) budget=(\d+) ;;", SESSION) and int(re.search(r"remeasure\) budget=(\d+)", SESSION).group(1)) <= 240 - 30
+def test_budgets_follow_the_header_rule() -> None:
+    # cap x 0.8 less 25 min
+    assert f"4) budget={240 * 8 // 10 - 25}" in SESSION
+    assert f"6) budget={360 * 8 // 10 - 25}" in SESSION

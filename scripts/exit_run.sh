@@ -179,7 +179,8 @@ stage_min() {
     drift-*) echo 4 ;;
     llama-fit) echo 10 ;;
     main-prefetch-gpugroup) echo 15 ;; # the timed GPU group is slower than main-prefetch; last in its session, so no measured time
-    main-overlap* | main-prefetch* | main-repeat) budget_min 10 "$LAST_BUILDER_SEC" ;; # builder 32K stages: measured
+    main-prefetch | main-repeat) budget_min 26 "$LAST_BUILDER_SEC" ;; # measured 20 to 26 min on the 235B at 32K
+    main-overlap* | main-prefetch*) budget_min 10 "$LAST_BUILDER_SEC" ;; # builder 32K stages: measured
     ktransformers) echo 25 ;;
     ktransformers-*) echo 20 ;;
     llamacpp-cache*) budget_min 30 "$LAST_CACHE_SEC" ;; # per share: 29 to 30 min with load and warmup on 20261111c and 20261111g
@@ -499,6 +500,8 @@ if d.get("cpu_share") is not None and d.get("cache_mib"):
     TETRAEDER_STAGE="llamacpp-cache-s$s${1:+-$1}" HOST_DISK_DEV="$HOST_DISK_DEV" LOAD_MODE=$mode "${extra[@]}" bash scripts/oom_engine.sh timeout -k 30 75m bash scripts/llamacpp_cache.sh "$model" "$threads" "$mib" "$s" 33024 "$prompt" \
       "$date_dir/exit-llamacpp-cache-s$s${1:+-$1}-$stamp.json" 8>&-
     rc_c=$?
+    # a fit arm that did not load, was OOM-killed or timed out is a failed arm, never a pass (docs/sessions.md, Bar)
+    [[ "${1:-}" == fit* ]] && python3 -I scripts/fit_failed.py "$date_dir/exit-llamacpp-cache-s$s${1:+-$1}-$stamp.json" "$rc_c"
     [ -s "$date_dir/exit-llamacpp-cache-s$s${1:+-$1}-$stamp.json" ] && record_stage_sec "$name" $((SECONDS - t0))
     balloon_post "llamacpp-cache-s$s${1:+-$1}" "$date_dir/exit-llamacpp-cache-s$s${1:+-$1}-$stamp.json"
     echo "[$(date +%T)] done $name s$s rc=$rc_c"

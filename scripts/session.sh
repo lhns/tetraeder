@@ -14,13 +14,14 @@
 #   SESSION=remeasure    beyond-RAM pairing at the refreshed baseline (ADR 0095, docs/sessions.md "Beyond-RAM pairing"):
 #                        scripts/moe_cache_fit_smoke.sh first (a nonzero exit ends the session before the 142 GB
 #                        download), then the 235B download; while it runs the ADR 0097 check 1 test (ggml-sys
-#                        elastic_kv_rebind, GPU idle); then exit_run.sh with disk-curve, moe-tune, main-prefetch,
-#                        llamacpp-cache-fit, llamacpp-cache, main-repeat, the fit and cache repeats, the anchor and
-#                        its repeat last (the deadline guard drops the tail first) and the GPU-group probe stage
-#                        (main-prefetch-gpugroup, its tok/s is not a result). Budget 205 min of the 240 min cap
-#                        (cap less about 15 min provisioning and 15 min fetch and destroy, not the 20% margin of the
-#                        other profiles: the brief plans to drop the anchor tail). No A/A pair (NOISE_STAGE=1 opts in).
-#                        REMEASURE_ONLY_STAGES replaces the stage list, EMULATE_RAM_GB defaults to 91 as in B1.
+#                        elastic_kv_rebind, GPU idle, 10 min limit), then exit_run.sh. REMEASURE_HOURS picks the box cap:
+#                        4 (default, budget 167 min): disk-curve main-prefetch llamacpp-cache-fit main-repeat
+#                        llamacpp-cache-fit-repeat main-prefetch-gpugroup, a partial verdict against --moe-cache-fit only;
+#                        6 (budget 263 min): disk-curve moe-tune main-prefetch llamacpp-cache-fit llamacpp-cache
+#                        main-repeat llamacpp-cache-fit-repeat llamacpp-cache-repeat main-prefetch-gpugroup
+#                        llamacpp-cache-anchor (last: the guard drops it first). main-prefetch-gpugroup is the GPU-group
+#                        probe (its tok/s is not a result). No A/A pair (NOISE_STAGE=1 opts in). REMEASURE_ONLY_STAGES
+#                        replaces the stage list, EMULATE_RAM_GB defaults to 91 (ADR 0045).
 #   SESSION=gpu-smoke    weekly GPU smoke (scripts/gpu_smoke.sh drives it): the gpu_* tests on the synthetic fixtures,
 #                        the Qwen3-0.6B golden, one A/A pair for the measured noise band; TETRAEDER_REQUIRE_GPU=1
 # Every profile but b1-exit and remeasure (the verdict sessions; NOISE_STAGE=1 opts in) ends with an A/A pair (noise_stage, NOISE_STAGE=0 turns it off) when 12 minutes are left: the sessions
@@ -46,7 +47,9 @@ echo "=== RUN $(date +%FT%T) session.sh ===" >> "$log"
 case "$name" in
   b1-exit | b1b-levers | b3-planner | b3-builder | b3-detector) budget=120 ;;
   b2-proxy) budget=260 ;;
-  remeasure) budget=205 ;; # 4 h cap (240) less about 35: provisioning before, fetch, verify and destroy after
+  # the header's rule for the 4 h cap (REMEASURE_HOURS=4, the default): 240 min x 0.8 = 192, less 25 = 167; for the 6 h
+  # cap: 360 x 0.8 = 288, less 25 = 263
+  remeasure) case "${REMEASURE_HOURS:-4}" in 4) budget=167 ;; 6) budget=263 ;; *) echo "REMEASURE_HOURS must be 4 or 6" >&2; exit 2 ;; esac ;;
   gpu-smoke) budget=30 ;; # about 17 min of work (build 10, tests 3, A/A pair 4); the box lives 40 min with provisioning
   *) echo "SESSION must be b1-exit, b1b-levers, remeasure, b2-proxy, b3-planner, b3-builder, b3-detector or gpu-smoke, not '$name'" >&2; exit 2 ;;
 esac
@@ -238,10 +241,23 @@ elastic_kv_check() {
   export TETRAEDER_GGML_NATIVE="${TETRAEDER_GGML_NATIVE:-ON}"
   box_env
   [ "$(left_min)" -ge 25 ] || { echo "skip elastic_kv: $(left_min) min left"; return 0; }
-  TETRAEDER_REQUIRE_GPU=1 TETRAEDER_ELASTIC_JSON="$out/elastic-kv-rebind.json" \
-    timeout -k 30 25m cargo test --release -p tetraeder-ggml-sys --features cuda --test elastic_kv_rebind \
-    gpu_ -- --nocapture --test-threads=1 > "$out/elastic-kv-rebind.log" 2>&1
+  # build while the download runs (cargo's own time is not part of the test's limit), then run the binary itself under a
+  # 10 min limit: a kill leaves ok=false in the JSON, and nothing else uses the card until it has exited
+  local build bin
+  build=$(timeout -k 30 25m cargo test --release -p tetraeder-ggml-sys --features cuda --test elastic_kv_rebind --no-run 2>&1)
   rc=$?
+  echo "$build" | tail -3
+  bin=$(echo "$build" | sed -n 's/.*Executable tests\/elastic_kv_rebind.rs (\(.*\)).*/\1/p' | tail -1)
+  if [ "$rc" != 0 ] || [ ! -x "$bin" ]; then
+    echo "{\"ok\":false,\"error\":\"build failed (rc $rc)\"}" > "$out/elastic-kv-rebind.json"
+    return 1
+  fi
+  TETRAEDER_REQUIRE_GPU=1 TETRAEDER_ELASTIC_JSON="$out/elastic-kv-rebind.json" \
+    timeout -k 10 "${ELASTIC_KV_LIMIT_S:-600}" "$bin" gpu_ --nocapture --test-threads=1 > "$out/elastic-kv-rebind.log" 2>&1
+  rc=$?
+  if [ "$rc" != 0 ] && ! grep -q '"ok":' "$out/elastic-kv-rebind.json" 2> /dev/null; then
+    echo "{\"ok\":false,\"error\":\"test rc $rc (124 or 137: the time limit killed it)\"}" > "$out/elastic-kv-rebind.json"
+  fi
   tail -5 "$out/elastic-kv-rebind.log"
   return $rc
 }
@@ -294,10 +310,14 @@ elastic_kv_check() {
         step elastic_kv_check elastic_kv_check "$results/elastic-kv-rebind"
         share=$(tuned_share)
         echo "llama.cpp cache: $((VRAM_SLOT_BYTES / 1048576)) MiB, cpu share $share (the tuner's pick replaces both)"
-        # ADR 0095 order (disk-curve first: the exit results' disk_util and io_class need it, as in B1): moe-tune feeds llamacpp-cache and the anchor; each repeat after its pair; the anchor tail last, so
-        # the deadline guard drops it first; the probe (ADR 0050 reopen gate) fits into whatever the guard leaves
-        stages="disk-curve moe-tune main-prefetch llamacpp-cache-fit llamacpp-cache main-repeat llamacpp-cache-fit-repeat"
-        stages="$stages llamacpp-cache-repeat llamacpp-cache-anchor llamacpp-cache-anchor-repeat main-prefetch-gpugroup"
+        # ADR 0095 order (disk-curve first: the exit results' disk_util and io_class need it, as in B1): moe-tune feeds llamacpp-cache and the anchor; each repeat after
+        # its pair; the anchor last at 6 h, so the deadline guard drops it first
+        if [ "${REMEASURE_HOURS:-4}" = 6 ]; then
+          stages="disk-curve moe-tune main-prefetch llamacpp-cache-fit llamacpp-cache main-repeat llamacpp-cache-fit-repeat"
+          stages="$stages llamacpp-cache-repeat main-prefetch-gpugroup llamacpp-cache-anchor"
+        else
+          stages="disk-curve main-prefetch llamacpp-cache-fit main-repeat llamacpp-cache-fit-repeat main-prefetch-gpugroup"
+        fi
         stages="${REMEASURE_ONLY_STAGES:-$stages}"
         step exit_run env TETRAEDER_EXIT_PREFETCH_DEPTH=2 CPU_SHARES="$share" STAGES="$stages" bash scripts/exit_run.sh
       fi
