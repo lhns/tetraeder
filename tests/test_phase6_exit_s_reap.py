@@ -191,3 +191,16 @@ def test_real_binaries_killed_mid_fetch_and_mid_judged_give_the_verdict_of_the_u
     ref = os.environ.get("P6_REAP_REF")
     if ref:
         assert facts == verdict_facts(pathlib.Path(ref)), (facts, verdict_facts(pathlib.Path(ref)))
+
+
+@needs_posix
+def test_the_call_budget_counts_from_the_first_step_not_from_the_script_start(tmp_path):
+    """A slow driver start (about 55 s on the local Windows machine) must not use the budget up: the call runs a step (tree node cluster-call-budget-start)."""
+    env = fake_env(tmp_path, "s")
+    journal = tmp_path / "s" / "res" / "s" / "driver" / "steps.txt"
+    try:
+        r = call(env, "gates", P6_CALL_BUDGET_S="3", P6_SLOW_START_S="5")
+        assert journal.exists() and journal.read_text().strip(), "no step ran in the call: " + text(r)
+        assert r.returncode in (0, RUNNING), text(r)
+    finally:
+        kill_all(env["LB_DIR"])
