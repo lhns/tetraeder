@@ -315,6 +315,7 @@ flowchart TB
 | Reshard while serving | ⛔ blocked | Change the parallel layout under load: a plan diff compiles to a migration plan of ordered moves, drained first and finished with a two-phase commit (plan feature 38). |
 | Prefill and decode on different hardware | ⛔ blocked | Prompts are processed on one device or machine and decoding runs on another; the KV cache moves once per request (plan feature 13). |
 | Split long contexts across GPUs | ⏸ parked | One long sequence's attention is split across GPUs and the partial results merged (context parallel, plan feature 10). |
+| Metric of KV rows in use | ○ next | Record the Chunked KV pool high-water rows per request as a histogram metric with a dashboard panel (rule 6), shipped on its own before elastic KV, so the depth distribution of real use can be read from /metrics. |
 | Continuous batching over sequences | ✔ done · unrated | Phase 4: the scheduler admits and retires requests every step and decodes several sequences in one batched step, on libllama and the own builders. |
 | Sampler parity with llama-server | ✔ done · successful | The sampler runs llama-server's chain in its order with its defaults (min-p 0.05, penalties, dry, xtc, typical-p, logit bias, random seed), so the same settings sample the same way (ADR 0083, group A). |
 | Match llama-server's parser grammar | ○ next | Close the seven strict gap cases on the qwen3-tools fixture; forced and named tool_choice on a thinking template (llama-server allows reasoning and text before the call, our mask starts the call at once), response_format with tools or thinking, reasoning_format none, reasoning_budget_tokens and the control route's 400 without an id. |
@@ -393,6 +394,7 @@ flowchart TB
 **ci**
 
 - `bench-baseline-pin-refresh`: Move the baseline pin forward
+- `serving-kv-highwater-metric`: Metric of KV rows in use
 - `memory-prefetch-depth-replay`: Prefetch depth 1 against 2
 - `memory-gpu-group-probe`: Time the GPU expert group
 - `engine-fp8-kv-fa`: FP8 KV in flash attention
@@ -954,7 +956,7 @@ Each track has its own page with its tree, node table and per-node details.
 - [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (15 done, 3 next, 5 parked, 1 abandoned)
 - [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (20 done, 4 next, 4 blocked, 5 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
-- [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 2 next, 1 blocked, 7 parked)
+- [serving - serving](roadmap/tracks/serving.md): 34 nodes (23 done, 3 next, 1 blocked, 7 parked)
 - [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 63 nodes (43 done, 3 next, 7 blocked, 9 parked, 1 abandoned)
 - [ops - operations](roadmap/tracks/ops.md): 18 nodes (14 done, 2 next, 2 parked)
 - [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (38 done, 3 next, 1 blocked, 5 parked)

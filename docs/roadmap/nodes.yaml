@@ -581,6 +581,26 @@ nodes:
   overview: false
   plain: 'Elastic KV is worth designing, mainly for 128K pools in F16 or Q8_0, while at 32K the cheaper Q8_0/Q4_0 format already returns most slots.'
   notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). The KV pool is one set of rows shared by all sequences (crates/model/src/qwen3.rs:131, crates/engine/src/config.rs:161), so the axis is pool rows, not sequences. Runs on the warm lane right after memory-tail-warm-replay.'
+- id: serving-kv-highwater-metric
+  title: Metric of KV rows in use
+  track: serving
+  kind: tooling
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0097-elastic-kv-bands.md
+  verdict_quote: ''
+  headline: 'band pruning for elastic KV needs the depth distribution of real requests, and nothing records the KV pool high-water rows today'
+  depends_on:
+  - planner-kv-slot-prize
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Record the Chunked KV pool high-water rows per request as a histogram metric with a dashboard panel (rule 6), shipped on its own before elastic KV, so the depth distribution of real use can be read from /metrics.'
+  notes: 'ADR 0097 check 3 (advisor, delegated by the owner 2026-12-21). Only aggregate shares ever go into the repo; the private request log is never printed or committed.'
 - id: planner-elastic-kv
   title: KV takes slots as context grows
   track: planner
@@ -590,6 +610,7 @@ nodes:
   evidence:
   - docs/adr/0095-direction-after-landscape-20261221.md
   - docs/notes/strata-parity.md
+  - docs/adr/0097-elastic-kv-bands.md
   verdict_quote: ''
   headline: 'Strata gives expert-cache slots back as the KV grows (--kv-grow); our plan sizes the KV for the full context up front'
   depends_on:
@@ -603,7 +624,7 @@ nodes:
   folded: []
   overview: false
   plain: 'A static, validated plan with a band table (KV rows in use to VRAM slots per layer), every band checked by the validator (rule 5); slots go to KV as rows grow and return only when no sequence is live; each band priced by the cost model against a lower-bit KV format, with no fixed order between fewer slots and fewer bits (plan feature 3).'
-  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Design ADR (read-only) may start once the prize passes; the build waits for all three prerequisites, not for engine-pin-refresh. The ADR revisits ADR 0084 (memory-kv-host, the same trade one tier down) and must answer whether a slot arena can release VRAM to the KV pool without a reload; if not, drain-and-restart per band with its reload cost priced. Judged on one box, band plan against full reservation: a win at short context and level within the noise band at full context; it rides the next 235B session, never a download of its own. Prize passed 2026-12-21 (planner-kv-slot-prize): the design ADR (read-only, Opus) may start; the build still waits for bench-moe-cache-fit-pair and planner-validator-per-layer-sizes; Q8_0/Q4_0 quality is not part of the prize.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Design ADR (read-only) may start once the prize passes; the build waits for all three prerequisites, not for engine-pin-refresh. The ADR revisits ADR 0084 (memory-kv-host, the same trade one tier down) and must answer whether a slot arena can release VRAM to the KV pool without a reload; if not, drain-and-restart per band with its reload cost priced. Judged on one box, band plan against full reservation: a win at short context and level within the noise band at full context; it rides the next 235B session, never a download of its own. Prize passed 2026-12-21 (planner-kv-slot-prize): the design ADR (read-only, Opus) may start; the build still waits for bench-moe-cache-fit-pair and planner-validator-per-layer-sizes; Q8_0/Q4_0 quality is not part of the prize. Design ADR 0097 (Proposed, 2026-12-21): mechanism is per-layer rebind (advisor, delegated by the owner; replaces drain-and-restart), first build on the own MoE builder on one node, grow first and shrink as a second PR, per-layer contexts as their own no-behavior-change PR held until the re-measure ends. Gated on three checks: the CUDA alloc/copy/free test on the re-measure box, the switch transient in replay, and the depth distribution from serving-kv-highwater-metric.'
 - id: memory-overlap-study
   title: Study CPU and GPU expert overlap
   track: memory
@@ -924,7 +945,7 @@ nodes:
   folded: []
   overview: false
   plain: 'Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold.'
-  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step: read wait, cpu_ready and cpu_landed from the ADR 0054 parts, the CPU part of CPU segments, the per-layer GPU time at two VRAM shares, and the GPU expert group from memory-gpu-group-probe if it is built in time (corrected 2026-12-21: no existing field gives it), which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine.'
+  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step: read wait, cpu_ready and cpu_landed from the ADR 0054 parts, the CPU part of CPU segments, the per-layer GPU time at two VRAM shares, and the GPU expert group from memory-gpu-group-probe if it is built in time (corrected 2026-12-21: no existing field gives it), which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine. During the 142 GB download, while the GPU idles, the box runs the ADR 0097 check 1: a standalone ggml-sys CUDA test of the per-layer alloc, copy and free sequence at 235B sizes on a nearly full card (50 switches up and down, no allocation failure, free VRAM back at its start value).'
 
 - id: engine-pin-b12426
   title: Move to llama.cpp b12426

@@ -30,6 +30,7 @@ flowchart TB
     serving_cuda_parity>"✔ libllama path<br/>differs on CUDA"]
     serving_parity_remaining["✔ Close the known<br/>parity gaps"]
     serving_parity_tool_template["✔ Parity fixture with<br/>tools, thinking"]
+    serving_kv_highwater_metric["○ Metric of KV rows in<br/>use"]
     serving_parity_grammar["○ Match llama-server's<br/>parser grammar"]
     serving_multi_model["⏸ Several models at<br/>once"]
     serving_multi_lora["⏸ Swap and batch LoRA<br/>adapters"]
@@ -65,9 +66,10 @@ flowchart TB
     serving_recurrent_reuse ~~~ serving_parity_remaining
     serving_cuda_parity ~~~ serving_parity_remaining
     serving_parity_remaining ~~~ serving_parity_tool_template
+    serving_parity_remaining ~~~ serving_kv_highwater_metric
     serving_parity_tool_template ~~~ serving_parity_grammar
-    serving_parity_tool_template ~~~ serving_multi_model
-    serving_parity_tool_template ~~~ serving_multi_lora
+    serving_kv_highwater_metric ~~~ serving_multi_model
+    serving_kv_highwater_metric ~~~ serving_multi_lora
     serving_parity_grammar ~~~ serving_auth_quotas
     serving_multi_model ~~~ serving_multimodal
     serving_multi_lora ~~~ serving_self_spec
@@ -113,7 +115,7 @@ flowchart TB
     class serving_gateway,serving_real_engines,serving_prefix_cache,serving_tool_calls,serving_batching,serving_moe_batch,serving_spec_batching,serving_own_run_attention unrated
     class serving_speculative mixed
     class serving_kv_layout,serving_c4_gap,serving_prefix_save,serving_parity_harness,serving_parity_sampling,serving_parity_fields,serving_parity_endpoints,serving_parity_libllama,serving_recurrent_reuse,serving_cuda_parity,serving_parity_remaining,serving_parity_tool_template succ
-    class serving_parity_grammar,serving_mtp_libllama next
+    class serving_kv_highwater_metric,serving_parity_grammar,serving_mtp_libllama next
     class serving_multi_model,serving_multi_lora,serving_auth_quotas,serving_multimodal,serving_self_spec,serving_mtp_drafts,serving_prefix_first parked
 ```
 <!-- END GENERATED: track-serving -->
@@ -123,6 +125,7 @@ flowchart TB
 <!-- BEGIN GENERATED: table-serving -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `serving-kv-highwater-metric` | Metric of KV rows in use | tooling | ci | next | unrated |  |  | planner-kv-slot-prize |  |  | band pruning for elastic KV needs the depth distribution of real requests, and nothing records the KV pool high-water rows today | docs/adr/0097-elastic-kv-bands.md |
 | `serving-gateway` | OpenAI and Anthropic gateway | feature | none | done | unrated | 2026-10-29 | 2026-10-31 | ops-foundations |  |  |  | docs/adr/0028-gateway.md |
 | `serving-real-engines` | Real engines behind the gateway | feature | none | done | unrated | 2026-11-03 | 2026-11-03 | serving-gateway, engine-libllama |  |  |  | docs/adr/0046-serving-real-engines-behind-the-gateway.md |
 | `serving-prefix-cache` | Prefix cache in host RAM | feature | none | done | unrated | 2026-11-03 | 2026-11-15 | serving-real-engines |  |  |  | docs/adr/0049-multi-entry-prefix-cache-and-lenient-anthropic-input.md |
@@ -161,6 +164,7 @@ flowchart TB
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
+| `serving-kv-highwater-metric` | Metric of KV rows in use |  | band pruning for elastic KV needs the depth distribution of real requests, and nothing records the KV pool high-water rows today | Record the Chunked KV pool high-water rows per request as a histogram metric with a dashboard panel (rule 6), shipped on its own before elastic KV, so the depth distribution of real use can be read from /metrics. | ADR 0097 check 3 (advisor, delegated by the owner 2026-12-21). Only aggregate shares ever go into the repo; the private request log is never printed or committed. |  |  |  |  |
 | `serving-gateway` | OpenAI and Anthropic gateway |  |  | Phase 3b: an HTTP gateway with OpenAI- and Anthropic-style APIs, streaming, tool calls, chat templates and structured output. |  |  |  |  |  |
 | `serving-real-engines` | Real engines behind the gateway |  |  | The gateway serves real models through libllama and the MoE builder, with an SDK conformance suite and paired runs against llama-server. |  |  |  |  |  |
 | `serving-prefix-cache` | Prefix cache in host RAM |  |  | Saved model state for earlier prompts is kept in RAM, so a request that starts with a known prefix skips recomputing it; later also reused from running sequences. |  |  |  |  |  |
