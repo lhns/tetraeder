@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-01. Open bars end on that date.
+Generated on 2026-12-21. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -147,7 +147,7 @@ gantt
     Box session scripts and rules :ops_box_driver, 2026-11-03, 2026-11-20
     Box and host metrics :ops_telemetry, 2026-11-12, 2026-11-14
     Decisions in ADRs, numbers elsewhere :ops_docs, 2026-11-09, 2026-11-20
-    Read other inference engines :ops_external_reads, 2026-11-05, 2026-11-20
+    Read other inference engines :ops_external_reads, 2026-11-05, 2026-12-21
     Owner raises box price caps :ops_owner_caps, 2026-11-09, 2026-11-13
     Owner allows dearer four-GPU boxes :ops_owner_4gpu_cap, 2026-11-15, 2026-11-15
     One dearer box for verdict :ops_owner_v4a_cap, 2026-11-20, 2026-11-20
@@ -195,5 +195,5 @@ gantt
     Short idle prefix taken unsaved :cluster_short_prefix_dropped, 2026-11-26, 2026-11-26
 ```
 
-Not shown (no `start`): `engine-backend-parity`, `engine-glm-builder`, `engine-deepseek-builder`, `engine-bitnet-builder`, `engine-qwen35moe-builder`, `engine-one-graph-per-token`, `engine-dense-amx`, `memory-safetensors`, `memory-kv-tiers`, `memory-kv-host`, `memory-prefill-misses`, `memory-typed-slots`, `planner-cost-model-v5-host2`, `planner-validator-per-layer-sizes`, `planner-footprint-validator-gap`, `planner-live-replan`, `planner-advisor-auto`, `planner-split-layouts`, `planner-low-bit-formats`, `planner-ep-split`, `planner-ram-slots-zero`, `planner-slot-campaign`, `planner-replan-part-b`, `multi-live-reshard`, `multi-split-hardware`, `multi-context-parallel`, `serving-parity-grammar`, `serving-multi-model`, `serving-multi-lora`, `serving-auth-quotas`, `serving-multimodal`, `serving-owner-drafters`, `serving-mtp-drafts`, `serving-self-spec`, `serving-mtp-libllama`, `serving-prefix-first`, `bench-30b-c4-gap`, `bench-phase6-exit`, `bench-m3-report`, `bench-phase7-exit`, `bench-m4-report`, `bench-phase8-exit`, `bench-phase9-exit`, `bench-spec-rerun`, `bench-magnitude-q36`, `bench-strata-pairing`, `bench-d1-session`, `bench-open-records`, `bench-phase6-exit-s-2`, `ops-packages`, `ops-profiling-mode`, `cluster-leader-move`, `cluster-experts-nodes`, `cluster-replica-scaling`, `cluster-profile-gpu-cap`, `cluster-second-cold-request-empty`, `cluster-busy-pattern-phase6`, `cluster-call-budget-start`, `cluster-serve-live-prefix`, `cluster-head-replica-fetch`, `cluster-prefix-fetch-box`
+Not shown (no `start`): `engine-pin-refresh-v1-2`, `engine-backend-parity`, `engine-glm-builder`, `engine-deepseek-builder`, `engine-bitnet-builder`, `engine-qwen35moe-builder`, `engine-one-graph-per-token`, `engine-dense-amx`, `memory-safetensors`, `memory-kv-tiers`, `memory-kv-host`, `memory-prefill-misses`, `memory-typed-slots`, `planner-cost-model-v5-host2`, `planner-validator-per-layer-sizes`, `planner-footprint-validator-gap`, `planner-live-replan`, `planner-advisor-auto`, `planner-split-layouts`, `planner-low-bit-formats`, `planner-ep-split`, `planner-ram-slots-zero`, `planner-slot-campaign`, `planner-replan-part-b`, `multi-live-reshard`, `multi-split-hardware`, `multi-context-parallel`, `serving-parity-grammar`, `serving-multi-model`, `serving-multi-lora`, `serving-auth-quotas`, `serving-multimodal`, `serving-owner-drafters`, `serving-mtp-drafts`, `serving-self-spec`, `serving-mtp-libllama`, `serving-prefix-first`, `bench-moe-cache-fit-pair`, `bench-30b-c4-gap`, `bench-phase6-exit`, `bench-m3-report`, `bench-phase7-exit`, `bench-m4-report`, `bench-phase8-exit`, `bench-phase9-exit`, `bench-spec-rerun`, `bench-magnitude-q36`, `bench-strata-pairing`, `bench-d1-session`, `bench-open-records`, `bench-phase6-exit-s-2`, `ops-packages`, `ops-profiling-mode`, `cluster-leader-move`, `cluster-experts-nodes`, `cluster-replica-scaling`, `cluster-profile-gpu-cap`, `cluster-second-cold-request-empty`, `cluster-busy-pattern-phase6`, `cluster-call-budget-start`, `cluster-serve-live-prefix`, `cluster-head-replica-fetch`, `cluster-prefix-fetch-box`
 <!-- END GENERATED: timeline -->

@@ -66,7 +66,7 @@ flowchart TB
 | `ops-box-driver` | Box session scripts and rules | tooling | none | done | unrated | 2026-11-03 | 2026-11-20 |  |  |  |  | docs/box-driver.md; docs/sessions.md |
 | `ops-telemetry` | Box and host metrics | feature | none | done | unrated | 2026-11-12 | 2026-11-14 |  |  |  |  | docs/adr/0060-box-host-metrics-as-otel.md; docs/adr/0063-genai-request-metrics-and-tier-transfer-family.md |
 | `ops-docs` | Decisions in ADRs, numbers elsewhere | tooling | none | done | unrated | 2026-11-09 | 2026-11-20 |  |  |  |  | docs/sources.md; docs/m2-plan.md; AGENTS.md |
-| `ops-external-reads` | Read other inference engines | experiment | none | done | unrated | 2026-11-05 | 2026-11-20 |  |  |  |  | docs/notes/external-reads.md |
+| `ops-external-reads` | Read other inference engines | experiment | none | done | unrated | 2026-11-05 | 2026-12-21 |  |  |  |  | docs/notes/external-reads.md; docs/notes/landscape-20261221.md |
 | `ops-owner-caps` | Owner raises box price caps | owner-decision | owner | done | n/a | 2026-11-09 | 2026-11-13 |  |  |  |  | AGENTS.md |
 | `ops-owner-4gpu-cap` | Owner allows dearer four-GPU boxes | owner-decision | owner | done | n/a | 2026-11-15 | 2026-11-15 |  |  |  |  | AGENTS.md |
 | `ops-owner-v4a-cap` | One dearer box for verdict | owner-decision | owner | done | n/a | 2026-11-20 | 2026-11-20 |  |  |  |  | AGENTS.md; docs/notes/phase5-rule-changes.md |
@@ -148,6 +148,7 @@ flowchart TB
   - InferSSD study notes (2026-11-19, commit 6ec88d18b0, commit 9b0d7b0b5a, commit 7b69981d5d, commit 6788ac4efb)
   - NanoQuant sub-1-bit quantization parked for Phase 9 (2026-11-19, session record)
   - External reads notes (Speedy, Kinetic, Basalt, QuixiInfer) (2026-11-20, commit 8fecfc2a37, commit 2248d2e04a, commit db28821add, commit 70f2d43cc4)
+  - Landscape survey and what changed in llama.cpp, ik_llama.cpp, KTransformers, Colibri, Strata since our pins; Mantiq, GPUStack, QEngine read (2026-12-21, docs/notes/landscape-20261221.md)
 - `ops-owner-caps`: Owner raises box price caps
   - Box price caps raised for the proxy session and account (2026-11-09, session record)
   - Box price caps raised (2026-11-13, commit 5aa238e30e, commit e44b24b7ac)
