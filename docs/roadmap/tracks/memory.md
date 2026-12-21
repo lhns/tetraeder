@@ -23,6 +23,9 @@ flowchart TB
     memory_prefix_disk_async["✔ Disk prefix restore<br/>off the step"]
     memory_ram_tier_complement>"✔ Read-free covering<br/>expert tiers"]
     memory_replay_expected_uses[/"✔ Replay expected-uses<br/>expert ranking"/]
+    memory_overlap_study[/"○ Study CPU and GPU<br/>expert overlap"/]
+    memory_prefetch_depth_replay[/"○ Prefetch depth 1<br/>against 2"/]
+    memory_prefix_disk_measure[/"⏸ Measure the prefix<br/>disk tier"/]
     memory_tail_warm_replay[/"○ Prefill-tail cache<br/>warm-up replay"/]
     memory_safetensors["⏸ Load safetensors<br/>models directly"]
     memory_kv_host["○ KV cache partly in<br/>RAM"]
@@ -44,9 +47,12 @@ flowchart TB
     memory_prefix_ssd ~~~ memory_prefix_disk_async
     memory_prefix_ssd ~~~ memory_ram_tier_complement
     memory_prefix_ssd ~~~ memory_replay_expected_uses
-    memory_prefix_disk_async ~~~ memory_tail_warm_replay
-    memory_ram_tier_complement ~~~ memory_safetensors
-    memory_replay_expected_uses ~~~ memory_kv_host
+    memory_prefix_disk_async ~~~ memory_overlap_study
+    memory_ram_tier_complement ~~~ memory_prefetch_depth_replay
+    memory_replay_expected_uses ~~~ memory_prefix_disk_measure
+    memory_overlap_study ~~~ memory_tail_warm_replay
+    memory_prefetch_depth_replay ~~~ memory_safetensors
+    memory_prefix_disk_measure ~~~ memory_kv_host
     memory_tail_warm_replay ~~~ memory_kv_tiers
     memory_safetensors ~~~ memory_prefill_misses
     memory_kv_host ~~~ memory_typed_slots
@@ -59,6 +65,7 @@ flowchart TB
     memory_ram_freq --> memory_ram_pool
     memory_prefix_ssd --> memory_prefix_disk_async
     memory_ram_freq --> memory_replay_expected_uses
+    memory_prefix_ssd --> memory_prefix_disk_measure
     memory_conversion --> memory_safetensors
     memory_kv_host --> memory_kv_tiers
     memory_io_service --> memory_prefill_misses
@@ -81,8 +88,8 @@ flowchart TB
     class memory_prefetch,memory_conversion,memory_io_service vsucc
     class memory_low_bit_kv,memory_ram_tier_complement succ
     class memory_ram_pool,memory_replay_expected_uses dead
-    class memory_tail_warm_replay,memory_kv_host next
-    class memory_safetensors,memory_kv_tiers,memory_prefill_misses,memory_typed_slots parked
+    class memory_overlap_study,memory_prefetch_depth_replay,memory_tail_warm_replay,memory_kv_host next
+    class memory_prefix_disk_measure,memory_safetensors,memory_kv_tiers,memory_prefill_misses,memory_typed_slots parked
 ```
 <!-- END GENERATED: track-memory -->
 
@@ -91,6 +98,9 @@ flowchart TB
 <!-- BEGIN GENERATED: table-memory -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `memory-overlap-study` | Study CPU and GPU expert overlap | experiment | none | next | unrated |  |  | ops-external-reads |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md; docs/notes/external-reads.md; docs/notes/mflashkv-study.md |
+| `memory-prefetch-depth-replay` | Prefetch depth 1 against 2 | experiment | ci | next | unrated |  |  | ops-external-reads |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md; docs/notes/mflashkv-study.md |
+| `memory-prefix-disk-measure` | Measure the prefix disk tier | experiment | ci | parked | unrated |  |  | memory-prefix-ssd |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md; docs/adr/0087-prefix-cache-disk-tier.md |
 | `memory-tail-warm-replay` | Prefill-tail cache warm-up replay | experiment | ci | next | unrated |  |  | ops-external-reads |  |  | our excess disk reads sit in the first decode window after prefill; MFlashKV seeds its cache from what the last prompt tokens selected before decode | docs/notes/mflashkv-study.md; docs/adr/0095-direction-after-landscape-20261221.md |
 | `memory-tiers` | Memory tiers and expert slots | feature | none | done | unrated | 2026-10-31 | 2026-11-03 | engine-moe-builder |  |  |  | docs/adr/0031-arenas-tiers-slot-cache-direct-io.md; docs/adr/0037-split-gguf-and-slot-tiers-from-byte-budgets.md |
 | `memory-pair-groups` | Expert pair groups, CPU experts | feature | none | done | mixed | 2026-11-01 | 2026-11-01 | memory-tiers |  |  |  | docs/adr/0035-expert-pair-groups-and-cpu-experts.md |
@@ -116,6 +126,9 @@ flowchart TB
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
+| `memory-overlap-study` | Study CPU and GPU expert overlap |  |  | Read-only study of Colibri v2.3 (CPU expert compute during the GPU step, prefetch beside the step), ik_llama.cpp #3060 (GPU and CPU overlap), SolidAttention (FAST 2026) and Janus; verdict whether to build ADR 0050 stage 2 (GPU group asynchronous, designed, built only on evidence) and what ADR 0054 arrival-order compute already covers. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high. The build, if any, waits for bench-moe-cache-fit-pair. |  |  |  |  |
+| `memory-prefetch-depth-replay` | Prefetch depth 1 against 2 |  |  | Offline in the timed replay (crates/memory/src/replay/timed.rs models reads against deadlines in virtual time): prefetch depth 1 (the default, qwen3moe.rs) against 2 on the saved 235B trace, read waits per layer step against the compute window. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority medium; on the replay lane after planner-kv-slot-prize. From the MFlashKV study. |  |  |  |  |
+| `memory-prefix-disk-measure` | Measure the prefix disk tier |  |  | Measure --cache-disk restores against recompute on a box, including a shared drive with expert reads (spill writes competing with them), and check now, from scheduler/src/prefix_disk.rs, that a restore prices load against recompute like cluster-remote-kv. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority medium-low; the code read is free and comes first, the box measure later. |  |  |  |  |
 | `memory-tail-warm-replay` | Prefill-tail cache warm-up replay |  | our excess disk reads sit in the first decode window after prefill; MFlashKV seeds its cache from what the last prompt tokens selected before decode | Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change. |  |  |  |  |  |
 | `memory-tiers` | Memory tiers and expert slots |  |  | Per-device memory arenas, a cache of expert slots on the GPU, a RAM tier and direct disk reads, so a MoE model larger than RAM can run with experts streamed in. |  |  |  |  |  |
 | `memory-pair-groups` | Expert pair groups, CPU experts | Phase 2 step 3 GPU run: pair groups correct, CPU path slow |  | Experts missing from GPU slots run on the CPU in groups instead of extra GPU passes; correct on the GPU run, but the CPU path was slow at first. |  |  |  |  |  |

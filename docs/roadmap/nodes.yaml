@@ -603,6 +603,197 @@ nodes:
   overview: false
   plain: 'A static, validated plan with a band table (KV rows in use to VRAM slots per layer), every band checked by the validator (rule 5); slots go to KV as rows grow and return only when no sequence is live; each band priced by the cost model against a lower-bit KV format, with no fixed order between fewer slots and fewer bits (plan feature 3).'
   notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Design ADR (read-only) may start once the prize passes; the build waits for all three prerequisites, not for engine-pin-refresh. The ADR revisits ADR 0084 (memory-kv-host, the same trade one tier down) and must answer whether a slot arena can release VRAM to the KV pool without a reload; if not, drain-and-restart per band with its reload cost priced. Judged on one box, band plan against full reservation: a win at short context and level within the noise band at full context; it rides the next 235B session, never a download of its own.'
+- id: memory-overlap-study
+  title: Study CPU and GPU expert overlap
+  track: memory
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  - docs/notes/mflashkv-study.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-external-reads
+  replaced_by: []
+  lane: none
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Read-only study of Colibri v2.3 (CPU expert compute during the GPU step, prefetch beside the step), ik_llama.cpp #3060 (GPU and CPU overlap), SolidAttention (FAST 2026) and Janus; verdict whether to build ADR 0050 stage 2 (GPU group asynchronous, designed, built only on evidence) and what ADR 0054 arrival-order compute already covers.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high. The build, if any, waits for bench-moe-cache-fit-pair.'
+- id: bench-colibri-repin
+  title: Re-pin Colibri to v2.4
+  track: bench
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  - scripts/colibri_build.sh
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-baseline-pin-refresh
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Move the Colibri baseline from v2.1.0 to v2.4.0 after checking it still runs the Qwen3-235B GGUF and that the bump needs no image rebuild; it rides the 235B session only if the stage budget fits.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high: Colibri v2.3 and v2.4 compete directly in the larger-than-RAM niche.'
+- id: bench-inferssd-pair
+  title: Pair against InferSSD
+  track: bench
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  - docs/notes/inferssd-study.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-moe-cache-fit-pair
+  replaced_by: []
+  lane: box
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'A beyond-RAM pairing against InferSSD, after checking it runs our model.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low.'
+- id: planner-first-run-calibration
+  title: Calibrate the machine on first run
+  track: planner
+  kind: feature
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-planner-vs-manual
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Measure the machine once at install (bandwidths, PCIe share, CPU lanes, read chunk, as Mantiq and Magnitude do) and feed the cost model, next to what crates/profiler and cluster profile already measure.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low; unpark if the planner pick loses to hand tuning in bench-planner-vs-manual.'
+- id: memory-prefetch-depth-replay
+  title: Prefetch depth 1 against 2
+  track: memory
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/mflashkv-study.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-external-reads
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Offline in the timed replay (crates/memory/src/replay/timed.rs models reads against deadlines in virtual time): prefetch depth 1 (the default, qwen3moe.rs) against 2 on the saved 235B trace, read waits per layer step against the compute window.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority medium; on the replay lane after planner-kv-slot-prize. From the MFlashKV study.'
+- id: memory-prefix-disk-measure
+  title: Measure the prefix disk tier
+  track: memory
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/adr/0087-prefix-cache-disk-tier.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - memory-prefix-ssd
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Measure --cache-disk restores against recompute on a box, including a shared drive with expert reads (spill writes competing with them), and check now, from scheduler/src/prefix_disk.rs, that a restore prices load against recompute like cluster-remote-kv.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority medium-low; the code read is free and comes first, the box measure later.'
+- id: bench-gpustack-baseline
+  title: GPUStack as cluster baseline
+  track: bench
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-phase6-exit-s-2
+  replaced_by: []
+  lane: box
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'When multi-node resumes, a well-tuned GPUStack setup over the same machines as the manual-cluster baseline for the planner across hosts.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low.'
+- id: bench-planner-vs-manual
+  title: Planner against manual on one box
+  track: bench
+  kind: experiment
+  state: blocked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-moe-cache-fit-pair
+  replaced_by: []
+  lane: box
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'The niche claim on one box: the planner pick against llama.cpp --moe-cache-fit and a hand-tuned setup on mixed single-box configs (GPU count, VRAM, RAM, disk), worst pair counted.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high; split out of bench-moe-cache-fit-pair so each node has one verdict.'
+- id: ops-engine-watch
+  title: Script the engine version watch
+  track: ops
+  kind: tooling
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - README.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-external-reads
+  replaced_by: []
+  lane: none
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'A script of gh api tag and release reads for the engines in the README table, so the Upstream column and docs/notes/external-reads.md stay current.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low.'
 - id: memory-tail-warm-replay
   title: Prefill-tail cache warm-up replay
   track: memory
@@ -665,7 +856,7 @@ nodes:
   folded: []
   overview: false
   plain: 'Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold.'
-  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6).'
+  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step (read wait, CPU expert compute, GPU expert compute, dense) from the tetraeder.moe.layer.duration parts of ADR 0054, which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual.'
 
 - id: engine-pin-b12426
   title: Move to llama.cpp b12426
@@ -4117,7 +4308,7 @@ nodes:
   folded: []
   overview: false
   plain: Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23).
-  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Since early December 2026 llama.cpp mainline has MTP for qwen35 (#29143) and Qwen4 (#33702) and DFlash2 for Qwen4 (#33695), with draft buffers shared with the target (#34202), so after engine-pin-refresh this is mostly wiring (docs/notes/external-reads.md, 2026-12-21).'
+  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Since early December 2026 llama.cpp mainline has MTP for qwen35 (#29143) and Qwen4 (#33702) and DFlash2 for Qwen4 (#33695), with draft buffers shared with the target (#34202), so after engine-pin-refresh this is mostly wiring (docs/notes/external-reads.md, 2026-12-21). Its judged pairing is also the Strata comparison: re-pin Strata (0.2.20 to 0.2.36 or later) there, not on a box of its own (ADR 0095 addendum 2026-12-21).'
 - id: ops-review-group-d
   title: Review group D and the fixes
   track: ops

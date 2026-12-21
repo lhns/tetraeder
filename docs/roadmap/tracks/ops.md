@@ -19,6 +19,7 @@ flowchart TB
     ops_review_parity_batch["✔ Review the parity<br/>batch"]
     ops_review_group_d["✔ Review group D and<br/>the fixes"]
     ops_review_phase6_serving["✔ Review the cluster<br/>serving code"]
+    ops_engine_watch["○ Script the engine<br/>version watch"]
     ops_packages["⏸ Windows and Linux<br/>packages, container"]
     ops_profiling_mode["⏸ Profiling mode with<br/>CUPTI"]
     ops_foundations ~~~ ops_box_driver
@@ -29,11 +30,12 @@ flowchart TB
     ops_docs ~~~ ops_review_parity_batch
     ops_telemetry ~~~ ops_review_group_d
     ops_review_parity_batch ~~~ ops_review_phase6_serving
-    ops_review_parity_batch ~~~ ops_packages
-    ops_review_group_d ~~~ ops_profiling_mode
+    ops_review_parity_batch ~~~ ops_engine_watch
+    ops_review_group_d ~~~ ops_packages
     ops_review_phase6_serving ~~~ ops_profiling_mode
-    ops_packages ~~~ ops_profiling_mode
+    ops_engine_watch ~~~ ops_profiling_mode
     ops_review_parity_batch --> ops_review_group_d
+    ops_external_reads --> ops_engine_watch
     ops_ci --> ops_packages
     ops_telemetry --> ops_profiling_mode
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
@@ -51,6 +53,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class ops_foundations,ops_ci,ops_taxameter,ops_box_driver,ops_external_reads,ops_docs,ops_telemetry,ops_review_parity_batch,ops_review_group_d,ops_review_phase6_serving unrated
+    class ops_engine_watch next
     class ops_packages,ops_profiling_mode parked
 ```
 <!-- END GENERATED: track-ops -->
@@ -71,6 +74,7 @@ flowchart TB
 | `ops-owner-4gpu-cap` | Owner allows dearer four-GPU boxes | owner-decision | owner | done | n/a | 2026-11-15 | 2026-11-15 |  |  |  |  | AGENTS.md |
 | `ops-owner-v4a-cap` | One dearer box for verdict | owner-decision | owner | done | n/a | 2026-11-20 | 2026-11-20 |  |  |  |  | AGENTS.md; docs/notes/phase5-rule-changes.md |
 | `ops-owner-accepts-adrs` | Owner accepts nine design records | owner-decision | owner | done | n/a | 2026-11-19 | 2026-11-19 |  |  |  |  | docs/adr/0052-runtime-cpu-isa-dispatch.md; docs/adr/0075-executor-ranges-are-graph-views.md |
+| `ops-engine-watch` | Script the engine version watch | tooling | none | next | unrated |  |  | ops-external-reads |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md; README.md |
 | `ops-review-parity-batch` | Review the parity batch | refactor | local | done | unrated | 2026-11-23 | 2026-11-23 | serving-parity-endpoints, memory-prefix-disk-async, memory-kv-auto, serving-recurrent-reuse |  |  | 13 of 14 findings fixed | docs/adr/0087-prefix-cache-disk-tier.md; docs/notes/llamacpp-parity.md; crates/scheduler/tests/no_suffix_cut.rs; crates/gateway/tests/fields.rs |
 | `ops-review-phase6-serving` | Review the cluster serving code | refactor | ci | done | unrated | 2026-11-25 | 2026-11-25 | cluster-integration |  |  | 7 of 9 fixed, 2 partly | docs/adr/0091-phase6-multi-node.md; crates/transport/tests/flood.rs; crates/control/tests/serving_review.rs |
 | `ops-packages` | Windows and Linux packages, container | tooling | none | parked | unrated |  |  | ops-ci |  |  |  |  |
@@ -92,6 +96,7 @@ flowchart TB
 | `ops-owner-4gpu-cap` | Owner allows dearer four-GPU boxes | Exception (user, 2026-11-15): a box with 4 GPUs may cost up to 1.20 USD/h all-in (Phase 5 four-GPU sessions) |  | Phase 5 needs four-GPU boxes, which cost more than the standing cap; the owner allowed up to 1.20 USD/h for those. |  |  |  |  |  |
 | `ops-owner-v4a-cap` | One dearer box for verdict | One-off exception (user, 2026-11-20): one 4-GPU box for the D4 verdict session (V4a) on a host other than 20210 may cost up to 1.70 USD/h all-in |  | The only usable four-GPU host so far (20210) throttles one GPU, so the owner allowed one four-GPU verdict box (V4a) elsewhere at up to 1.70 USD/h, run alone. Never used; 20210 was re-admitted on 2026-11-21 and ran V4a at the standard cap. |  |  |  |  |  |
 | `ops-owner-accepts-adrs` | Owner accepts nine design records | ADRs 0052, 0053, 0056, 0066, 0067, 0070, 0071, 0073, 0075 accepted (owner) |  | The owner moved nine Proposed ADRs (CPU dispatch, AVX-512 kernels, disk cost term, dense builder, KV layout, parallel shapes, GPU tolerance, engine pin, executor graph views) to Accepted. |  |  |  |  |  |
+| `ops-engine-watch` | Script the engine version watch |  |  | A script of gh api tag and release reads for the engines in the README table, so the Upstream column and docs/notes/external-reads.md stay current. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low. |  |  |  |  |
 | `ops-review-parity-batch` | Review the parity batch | CI run 45138471418 green on all jobs (test ubuntu-24.04 and test windows-latest passed); the new test of finding 2 failed before its fix | 13 of 14 findings fixed | A fresh reviewer read the code seven workers merged on 2026-11-23 and found 14 bugs; 13 are fixed (unbounded n, recurrent prefix entries destroyed, disk tier files deleted by a replan, aborted reads, disk budget, cut streams, completions default, top_k, penalty windows, empty key file, seeds, native logprob trim), one already matched llama-server, and five duplicated helpers were merged. |  |  |  |  |  |
 | `ops-review-phase6-serving` | Review the cluster serving code | test cpu_a_fetched_prefix_decodes_like_a_recomputed_one ... ok; 846 passed, 2 skipped, 6 xfailed (CI run 45528294401) | 7 of 9 fixed, 2 partly | A read-only review of Phase 6 steps 3 to 5 and cluster-integration found 9 issues; 7 are fixed (per-IP handshake cap and TLS deadline, leader-only segment use, single-use prefix grants, request frame caps, snapshot checks, tokened prefix relay, bounded outbox, key required for a public cluster head) and 2 partly (snapshots served whole, no per-peer rate limit beyond grants; probe frames stay at 64 MiB for the link probe). |  |  |  |  |  |
 | `ops-packages` | Windows and Linux packages, container |  |  | Installable packages for Windows and Linux, and a container image (plan feature 37, Phase 9 half). | Parked: Phase 9 (breadth) runs in parallel with M3 and M4, after M2 (plan.md, Roadmap); nothing is scheduled. Done when (plan.md, Phase 9 exit test): packages install cleanly on both systems. |  |  |  |  |
