@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-11-26. Open bars end on that date.
+Generated on 2026-12-21. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
@@ -25,8 +25,12 @@ gantt
     Own Qwen3 dense builder :engine_dense_builder, 2026-11-14, 2026-11-16
     GPU parity anchored on libllama :engine_gpu_tolerance, 2026-11-15, 2026-11-17
     Move to llama.cpp b12426 :engine_pin_b12426, 2026-11-16, 2026-11-18
+    AVX drift skip in spec tests :engine_avx_drift_skip, 2026-11-26, 2026-11-27
     Exit segment harness :engine_exit_segment_harness, 2026-11-24, 2026-11-24
     section memory - memory and streaming
+    Study CPU and GPU expert overlap :memory_overlap_study, 2026-12-21, 2026-12-21
+    Time the GPU expert group :memory_gpu_group_probe, 2026-12-21, 2026-12-21
+    Prefill-tail cache warm-up replay :memory_tail_warm_replay, 2026-12-21, 2026-12-21
     Memory tiers and expert slots :memory_tiers, 2026-10-31, 2026-11-03
     Expert pair groups, CPU experts :memory_pair_groups, 2026-11-01, 2026-11-01
     Prefetch next layer's experts :memory_prefetch, 2026-11-02, 2026-11-03
@@ -42,6 +46,7 @@ gantt
     Read-free covering expert tiers :memory_ram_tier_complement, 2026-11-24, 2026-11-24
     Replay expected-uses expert ranking :memory_replay_expected_uses, 2026-11-26, 2026-11-26
     section planner - planner and cost model
+    KV against expert slots prize :planner_kv_slot_prize, 2026-12-21, 2026-12-21
     One placement plan format :planner_plan_ir, 2026-10-29, 2026-10-31
     Quality profile per tensor :planner_quality, 2026-10-29, 2026-11-10
     Planner, cost model and search :planner_core, 2026-11-03, 2026-11-03
@@ -89,10 +94,13 @@ gantt
     Endpoint parity :serving_parity_endpoints, 2026-11-23, 2026-11-23
     Expose libllama capabilities :serving_parity_libllama, 2026-11-23, 2026-11-23
     LoRA, multimodal, multi-model scope :serving_parity_owner_scope, 2026-11-23, 2026-11-23
+    Close the known parity gaps :serving_parity_remaining, 2026-11-26, 2026-11-27
+    Parity fixture with tools, thinking :serving_parity_tool_template, 2026-11-27, 2026-11-27
     Which Strata model families to add :serving_strata_owner_scope, 2026-11-23, 2026-11-23
     Recurrent models break slot reuse :serving_recurrent_reuse, 2026-11-23, 2026-11-23
     libllama path differs on CUDA :serving_cuda_parity, 2026-11-24, 2026-11-24
     section bench - benchmarks and verdicts
+    Move the baseline pin forward :bench_baseline_pin_refresh, 2026-12-21, 2026-12-21
     Paired benchmark harness, baselines :bench_harness, 2026-10-30, 2026-11-15
     Measured noise bands per GPU :bench_noise_bands, 2026-11-09, 2026-11-11
     Phase 2 exit - model beyond RAM :bench_phase2_exit, 2026-11-02, 2026-11-10
@@ -144,7 +152,7 @@ gantt
     Box session scripts and rules :ops_box_driver, 2026-11-03, 2026-11-20
     Box and host metrics :ops_telemetry, 2026-11-12, 2026-11-14
     Decisions in ADRs, numbers elsewhere :ops_docs, 2026-11-09, 2026-11-20
-    Read other inference engines :ops_external_reads, 2026-11-05, 2026-11-20
+    Read other inference engines :ops_external_reads, 2026-11-05, 2026-12-21
     Owner raises box price caps :ops_owner_caps, 2026-11-09, 2026-11-13
     Owner allows dearer four-GPU boxes :ops_owner_4gpu_cap, 2026-11-15, 2026-11-15
     One dearer box for verdict :ops_owner_v4a_cap, 2026-11-20, 2026-11-20
@@ -184,10 +192,14 @@ gantt
     cluster probe to 64 MiB dies on the dae… :cluster_probe_control_idle, 2026-11-25, 2026-11-25
     Case S readiness, covering pick, stage… :cluster_case_s_ready, 2026-11-25, 2026-11-25
     Case S checks, peak GPU memory rule and… :cluster_case_s_checks, 2026-11-26, 2026-11-26
+    Case S driver survives reaping :cluster_case_s_reap_proof, 2026-11-29, 2026-11-30
+    Fetch check after early stop :cluster_fetch_check_early_stop, 2026-11-30, 2026-12-01
+    Scout box kept as box a :cluster_case_s_scout_keep, 2026-12-01, 2026-12-01
+    Call budget from first step :cluster_call_budget_start, 2026-12-21, 2026-12-21
     Case S box pair finder :cluster_case_s_pair_finder, 2026-11-26, 2026-11-26
     Case S full dry run and clock :cluster_case_s_flow, 2026-11-26, 2026-11-26
     Short idle prefix taken unsaved :cluster_short_prefix_dropped, 2026-11-26, 2026-11-26
 ```
 
-Not shown (no `start`): `engine-backend-parity`, `engine-glm-builder`, `engine-deepseek-builder`, `engine-bitnet-builder`, `engine-qwen35moe-builder`, `engine-one-graph-per-token`, `engine-dense-amx`, `memory-safetensors`, `memory-kv-tiers`, `memory-kv-host`, `memory-prefill-misses`, `memory-typed-slots`, `planner-cost-model-v5-host2`, `planner-footprint-validator-gap`, `planner-live-replan`, `planner-advisor-auto`, `planner-split-layouts`, `planner-low-bit-formats`, `planner-ep-split`, `planner-ram-slots-zero`, `planner-slot-campaign`, `planner-replan-part-b`, `multi-live-reshard`, `multi-split-hardware`, `multi-context-parallel`, `serving-parity-remaining`, `serving-multi-model`, `serving-multi-lora`, `serving-auth-quotas`, `serving-multimodal`, `serving-owner-drafters`, `serving-mtp-drafts`, `serving-self-spec`, `serving-mtp-libllama`, `serving-prefix-first`, `bench-30b-c4-gap`, `bench-phase6-exit`, `bench-m3-report`, `bench-phase7-exit`, `bench-m4-report`, `bench-phase8-exit`, `bench-phase9-exit`, `bench-spec-rerun`, `bench-magnitude-q36`, `bench-strata-pairing`, `bench-d1-session`, `bench-open-records`, `bench-phase6-exit-s-2`, `ops-packages`, `ops-profiling-mode`, `cluster-leader-move`, `cluster-experts-nodes`, `cluster-replica-scaling`, `cluster-profile-gpu-cap`, `cluster-second-cold-request-empty`, `cluster-serve-live-prefix`, `cluster-head-replica-fetch`, `cluster-prefix-fetch-box`
+Not shown (no `start`): `engine-fp8-kv-fa`, `engine-pin-refresh`, `engine-backend-parity`, `engine-glm-builder`, `engine-deepseek-builder`, `engine-bitnet-builder`, `engine-qwen35moe-builder`, `engine-one-graph-per-token`, `engine-dense-amx`, `memory-prefetch-depth-replay`, `memory-prefix-disk-measure`, `memory-safetensors`, `memory-kv-tiers`, `memory-kv-host`, `memory-prefill-misses`, `memory-typed-slots`, `planner-elastic-kv`, `planner-first-run-calibration`, `planner-cost-model-v5-host2`, `planner-validator-per-layer-sizes`, `planner-footprint-validator-gap`, `planner-live-replan`, `planner-advisor-auto`, `planner-split-layouts`, `planner-low-bit-formats`, `planner-ep-split`, `planner-ram-slots-zero`, `planner-slot-campaign`, `planner-replan-part-b`, `multi-live-reshard`, `multi-split-hardware`, `multi-context-parallel`, `serving-kv-highwater-metric`, `serving-parity-grammar`, `serving-multi-model`, `serving-multi-lora`, `serving-auth-quotas`, `serving-multimodal`, `serving-owner-drafters`, `serving-mtp-drafts`, `serving-self-spec`, `serving-mtp-libllama`, `serving-prefix-first`, `bench-colibri-repin`, `bench-inferssd-pair`, `bench-gpustack-baseline`, `bench-planner-vs-manual`, `bench-moe-cache-fit-pair`, `bench-30b-c4-gap`, `bench-phase6-exit`, `bench-m3-report`, `bench-phase7-exit`, `bench-m4-report`, `bench-phase8-exit`, `bench-phase9-exit`, `bench-spec-rerun`, `bench-magnitude-q36`, `bench-strata-pairing`, `bench-d1-session`, `bench-open-records`, `bench-phase6-exit-s-2`, `ops-engine-watch`, `ops-rebase-weekly-failing`, `ops-packages`, `ops-profiling-mode`, `cluster-leader-move`, `cluster-experts-nodes`, `cluster-replica-scaling`, `cluster-profile-gpu-cap`, `cluster-second-cold-request-empty`, `cluster-busy-pattern-phase6`, `cluster-serve-live-prefix`, `cluster-head-replica-fetch`, `cluster-prefix-fetch-box`
 <!-- END GENERATED: timeline -->

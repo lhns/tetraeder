@@ -14,7 +14,8 @@ ARG CUDA_ARCHS="86;89;90;120"
 # ik_llama.cpp compiles many more CUDA kernels: for all four archs the image build ran past 3 h on the CI runner.
 # The boxes are RTX 3090 (taxameter.toml offers), so that baseline is built for Ampere only.
 ARG IK_CUDA_ARCHS="86"
-# The llama.cpp baseline build (a commit after the MoE cache, #30966) is Ampere only for the same reason.
+# The llama.cpp baseline build (b13489 and later: MoE cache #30966 reworked, --moe-cache-fit #34318) is Ampere only for the
+# same reason.
 ARG BASELINE_CUDA_ARCHS="86"
 
 # Our Rust builds on a box use the native ISA ggml (ADR 0052 addendum 2026-11-09): one CPU variant instead of 14, so a
@@ -48,6 +49,8 @@ RUN curl -fsSL https://sh.rustup.rs | RUSTC_WRAPPER= sh -s -- -y --profile minim
 
 # llama.cpp at the pin, fetched by commit (the build context does not carry the submodule).
 # Static libs, tools (llama-bench, llama-cli, llama-server, llama-simple for the parity check) and headers go to /opt/llama.cpp.
+# LLAMA_USE_PREBUILT_UI=OFF (here and in the baseline build): llama-server is driven through its API only, and the build-time
+# download of the prebuilt web UI from the Hugging Face bucket failed the image build on 2026-12-21 (no UI is embedded then).
 RUN test -n "${LLAMA_COMMIT}" && \
     git init /tmp/llama.cpp && cd /tmp/llama.cpp && \
     git remote add origin https://github.com/ggml-org/llama.cpp && \
@@ -62,7 +65,7 @@ RUN test -n "${LLAMA_COMMIT}" && \
         -DCMAKE_CUDA_ARCHITECTURES="${CUDA_ARCHS}" \
         -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
         -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON \
-        -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF && \
+        -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF && \
     cmake --build build -j"$(nproc)" && \
     cmake --install build && \
     for b in llama-bench llama-cli llama-server llama-simple; do \
@@ -96,9 +99,11 @@ RUN test -n "${IK_COMMIT}" && \
     echo "commit=${IK_COMMIT}" > /opt/ik_llama/PIN && \
     sccache --show-stats && rm -rf /tmp/ik_llama.cpp
 
-# llama.cpp baseline (baseline_commit in vendor/PIN): a newer commit with the GPU expert cache and CPU share of misses
-# (llama-server --moe-cache-mib, --moe-cache-cpu-share), only for the exit pairing. The engine, ggml-sys and parity
-# stay on the pin above. Tools only, plus the cache tuner and its docs, in /opt/llama.cpp-baseline (not on PATH).
+# llama.cpp baseline (baseline_commit in vendor/PIN): a newer commit than the engine pin with the GPU expert cache, CPU share
+# of misses and the picker (llama-server --moe-cache-mib, --moe-cache-cpu-share, --moe-cache-fit), and the llama-bench
+# comparator of the box scripts. The engine, ggml-sys and parity stay on the pin above, whose own llama-server and
+# llama-bench stay in /opt/llama.cpp/bin (the b12426 anchor arm, same cache as before the baseline moved). Tools only, plus
+# the cache tuner and its docs, in /opt/llama.cpp-baseline (not on PATH).
 RUN test -n "${LLAMA_BASELINE_COMMIT}" && \
     git init /tmp/llama.cpp-baseline && cd /tmp/llama.cpp-baseline && \
     git remote add origin https://github.com/ggml-org/llama.cpp && \
@@ -112,7 +117,7 @@ RUN test -n "${LLAMA_BASELINE_COMMIT}" && \
         -DCMAKE_CUDA_ARCHITECTURES="${BASELINE_CUDA_ARCHS}" \
         -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
         -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON \
-        -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF && \
+        -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF && \
     cmake --build build -j"$(nproc)" --target llama-server llama-bench llama-cli && \
     for b in llama-server llama-bench llama-cli; do \
         install -D "build/bin/$b" "/opt/llama.cpp-baseline/bin/$b"; \

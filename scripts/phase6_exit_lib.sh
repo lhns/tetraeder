@@ -38,10 +38,11 @@ put() { # put BOX LOCAL_FILE REL_PATH_UNDER_P6
 get() { # get BOX REL_PATH_UNDER_P6 LOCAL_FILE: through ssh (base64), so no fetch pack is needed for files of a few MB
   local box=$1 rel=$2 f=$3
   mkdir -p "$(dirname "$f")"
+  # through a part file, so a driver killed in the copy leaves no truncated file under the final name
   if [ "$LOOPBACK" = 1 ]; then
-    cp "$lb/$box/$rel" "$f"
+    cp "$lb/$box/$rel" "$f.part" && mv -f "$f.part" "$f"
   else
-    bx "$box" 300 "gzip -c $(p6root)/$rel | base64 -w0" | base64 -d | gzip -dc > "$f"
+    bx "$box" 300 "gzip -c $(p6root)/$rel | base64 -w0" | base64 -d | gzip -dc > "$f.part" && mv -f "$f.part" "$f"
   fi
 }
 wait_line() { # wait_line BOX REL_LOG REGEX SECONDS: waits on the box (ssh loops of 500 s) for REGEX on the log's LAST line

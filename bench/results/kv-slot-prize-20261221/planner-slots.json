@@ -1,0 +1,96 @@
+{
+ "budget": "card nominal GiB as the GPU budget, host RAM not limiting",
+ "layout": "bench/results/segment-confirm-20261125b/layout.json",
+ "table": [
+  {
+   "card_gib": 24,
+   "kv": "F16",
+   "kv_bytes_per_row": 192512,
+   "rows": [
+    4096,
+    32768,
+    131072
+   ],
+   "vram_slots": [
+    18,
+    13,
+    0
+   ]
+  },
+  {
+   "card_gib": 24,
+   "kv": "Q8_0",
+   "kv_bytes_per_row": 102272,
+   "rows": [
+    4096,
+    32768,
+    131072
+   ],
+   "vram_slots": [
+    18,
+    15,
+    0
+   ]
+  },
+  {
+   "card_gib": 24,
+   "kv": "Q8_0/Q4_0",
+   "kv_bytes_per_row": 78208,
+   "rows": [
+    4096,
+    32768,
+    131072
+   ],
+   "vram_slots": [
+    18,
+    16,
+    9
+   ]
+  },
+  {
+   "card_gib": 48,
+   "kv": "F16",
+   "kv_bytes_per_row": 192512,
+   "rows": [
+    4096,
+    32768,
+    131072
+   ],
+   "vram_slots": [
+    42,
+    37,
+    19
+   ]
+  },
+  {
+   "card_gib": 48,
+   "kv": "Q8_0",
+   "kv_bytes_per_row": 102272,
+   "rows": [
+    4096,
+    32768,
+    131072
+   ],
+   "vram_slots": [
+    42,
+    39,
+    30
+   ]
+  },
+  {
+   "card_gib": 48,
+   "kv": "Q8_0/Q4_0",
+   "kv_bytes_per_row": 78208,
+   "rows": [
+    4096,
+    32768,
+    131072
+   ],
+   "vram_slots": [
+    42,
+    40,
+    33
+   ]
+  }
+ ]
+}

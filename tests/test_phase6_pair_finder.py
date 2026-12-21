@@ -74,6 +74,16 @@ def test_pairs_need_different_hosts_and_rank_by_bulk_then_price():
     assert pairs[3]["datacenter"] == 1 and pairs[4]["datacenter"] == 0
 
 
+def test_hosts_that_passed_the_gates_rank_first(monkeypatch):
+    keep, _ = pf.screen(pf.load_offers([FIXTURE]), args())
+    host4 = next(str(o["host_id"]) for o in keep if o["id"] == "4")
+    monkeypatch.setattr(pf, "PASS_MACHINES", {(host4, None): "test"})
+    plain = [p for p in pf.make_pairs(keep, plan_aclass=False) if p["plannable"]]
+    # every pair with offer 4's host comes before the faster pairs without it; bulk rate still orders within the group
+    assert [(p["a"], p["b"]) for p in plain][:3] == [("1", "4"), ("2", "4"), ("3", "4")]
+    assert all(p["gated"] == 1 for p in plain[:3]) and all(p["gated"] == 0 for p in plain[3:])
+
+
 def test_no_plan_binary_reports_the_static_pass(capsys):
     res = pf.find(args("--no-plan-aclass"))
     assert len(res["pairs"]) == 9 and res["counts"]["pairs_same_host_dropped"] == 1
@@ -177,3 +187,84 @@ def test_real_planner_places_a_covering_plan_at_the_budget(tmp_path, ram_gb):
     box = {"ram_gb": ram_gb, "cpu_cores": 12}
     res = pf.run_plan([planner_bin()], pf.pair_graph(box, box), ROOT / pf.LAYOUT, tmp_path)
     assert res["covering"], res
+
+
+def test_pass_only_lists_pairs_of_two_pass_list_machines(monkeypatch, tmp_path):
+    keep, _ = pf.screen(pf.load_offers([FIXTURE]), args())
+    host = {o["id"]: str(o["host_id"]) for o in keep}
+    monkeypatch.setattr(pf, "PASS_MACHINES", {(host["3"], None): "test", (host["4"], None): "test"})
+    res = pf.find(args("--pass-only", "--no-plan-aclass"))
+    assert [(p["a"], p["b"]) for p in res["pairs"]] == [("3", "4")]
+    assert res["counts"]["pairs_not_both_on_pass_list"] == 8
+    # pair_create reads the --out JSON, not the exit code: the filter must reach the file
+    out = tmp_path / "p.json"
+    assert pf.main(["--offers-json", str(FIXTURE), "--pass-only", "--out", str(out)]) == 0
+    assert [(p["a"], p["b"]) for p in json.loads(out.read_text())["pairs"]] == [("3", "4")]
+    monkeypatch.setattr(pf, "PASS_MACHINES", {(host["3"], None): "test"})
+    assert pf.main(["--offers-json", str(FIXTURE), "--pass-only", "--out", str(out)]) == 1
+    assert json.loads(out.read_text())["pairs"] == []
+
+
+def test_pass_list_is_per_machine(monkeypatch):
+    monkeypatch.setattr(pf, "PASS_MACHINES", {("79466", "41880"): "test"})
+    assert pf.on_pass_list({"host_id": 79466, "machine_id": 41880})
+    assert not pf.on_pass_list({"host_id": "79466", "machine_id": "54637"})  # the same host's other, ungated machine
+
+
+def test_scouts_skip_pass_list_machines_and_rank_two_socket_hints_last(monkeypatch, capsys):
+    keep, _ = pf.screen(pf.load_offers([FIXTURE]), args())
+    host = {o["id"]: str(o["host_id"]) for o in keep}
+    monkeypatch.setattr(pf, "PASS_MACHINES", {(host["4"], None): "test"})
+    rows = [dict(o) for o in keep]
+    for o in rows:
+        o["host_threads"], o["cpu_name"] = 32, "AMD Ryzen 9 5950X 16-Core Processor"
+    rows[2]["host_threads"] = 64  # offer 3: 64 threads on a 16-core name suggests two sockets
+    picked = pf.scouts(rows)
+    assert host["4"] not in [str(o["host_id"]) for o in picked]
+    assert picked[-1]["id"] == "3" and picked[-1]["two_socket_hint"]
+    assert [o["id"] for o in picked].count("1") + [o["id"] for o in picked].count("2") == 1  # one entry per (host, machine)
+    assert pf.two_socket_hint({"host_threads": 56, "cpu_name": "Xeon E5-2690 v4"})
+    assert not pf.two_socket_hint({"host_threads": 12, "cpu_name": "Xeon W-2133"})
+    assert not pf.two_socket_hint({"host_threads": 32, "cpu_name": "AMD Ryzen 9 5950X 16-Core Processor"})
+    assert pf.main(["--offers-json", str(FIXTURE), "--scout"]) == 0
+    assert "scout candidate(s)" in capsys.readouterr().out
+
+
+def test_measured_memory_max_decides_the_ram_flag_of_a_scouted_machine_only(monkeypatch):
+    monkeypatch.setattr(pf, "PASS_MACHINES", {("543999", "155645"): "scout"})
+    monkeypatch.setattr(pf, "MEASURED_MEMORY", {("543999", "155645"): (64_400_392_192, 63.977)})
+    box = {"host_id": "543999", "machine_id": "155645", "ram_gb": 63.977, "gpu_name": "RTX 3090"}
+    ram = lambda o: [f for f in pf.flags(o) if "RAM" in f]  # noqa: E731
+    assert ram(box) and not any("RAM under 64 GB" in f for f in ram(box))  # pair_create matches that substring
+    assert any("RAM under 64 GB" in f for f in ram({**box, "ram_gb": 63.5}))  # offered with less RAM than measured
+    assert any("RAM under 64 GB" in f for f in ram({**box, "machine_id": "1"}))  # not measured
+
+
+def test_pass_list_machines_are_in_the_box_driver_doc():
+    doc = (ROOT / "docs" / "box-driver.md").read_text(encoding="utf-8")
+    missing = [f"{h}/{m}" for h, m in pf.PASS_MACHINES if not re.search(rf"\b{h}\b", doc) or not re.search(rf"\b{m}\b", doc)]
+    assert missing == []
+
+
+def test_same_country_pairs_rank_after_gated_and_before_bulk():
+    def o(i, host, loc, mbps):
+        return {"id": i, "host_id": host, "location": loc, "gpu_name": "RTX 3090", "inet_up_mbps": mbps, "inet_down_mbps": mbps,
+                "hosting_type": 0, "price_per_h": 0.3, "inet_down_cost": 0.0026}
+
+    offers = [o("1", 1, "Japan, JP", 500), o("2", 2, "Tokyo, JP", 500), o("3", 3, "Germany, DE", 4000), o("4", 4, None, 4000)]
+    pairs = pf.make_pairs(offers)
+    assert pf.country(offers[0]) == "JP" and pf.country(offers[3]) is None
+    assert [(p["a"], p["b"], p["same_country"]) for p in pairs][0] == ("1", "2", True)
+    assert not any(p["same_country"] for p in pairs[1:])
+
+
+def test_assume_pass_counts_a_machine_as_on_the_pass_list(monkeypatch):
+    keep, _ = pf.screen(pf.load_offers([FIXTURE]), args())
+    monkeypatch.setattr(pf, "PASS_MACHINES", {})
+    o3 = next(o for o in keep if o["id"] == "3")
+    o4 = next(o for o in keep if o["id"] == "4")
+    monkeypatch.setattr(pf, "ASSUMED_PASS", {pf.pass_key(o3), pf.pass_key(o4)})
+    pairs = [p for p in pf.make_pairs(keep, plan_aclass=False) if p["plannable"]]
+    assert pairs[0]["gated"] == 2 and (pairs[0]["a"], pairs[0]["b"]) == ("3", "4")
+    a = pf.parse_args(["--offers-json", str(FIXTURE), "--assume-pass", "1:2", "--assume-pass", "3:4"])
+    assert a.assume_pass == ["1:2", "3:4"]

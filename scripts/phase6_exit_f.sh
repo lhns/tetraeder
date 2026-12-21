@@ -253,7 +253,7 @@ run_attempt() { # run_attempt MODE ATTEMPT: one attempt into $out/trials/MODE-AT
   echo "clock b minus a: $clk"
   # the load on a fires the fault on b over the direct connection, once requests are in flight on b
   t0a=$(bx a 60 "bash scripts/phase6_box.sh launch load-$label $(load_cmd "$label" "$trial_s" "$A/trials-$label.jsonl" "$mode")" | sed -n 1p)
-  case "$t0a" in '' | *[!0-9.]*) die "the load of $label was not started by this call ('$t0a'): a launch of the same tag already ran. Remove $A/pids/launch-load-$label.done on the box or rerun with a new RESULTS_NAME" ;; esac
+  case "$t0a" in '' | *[!0-9.]*) die "the load of $label was not started by this call ('$t0a'): a launch of the same tag already ran. Remove $A/jobs/launch-load-$label.done on the box or rerun with a new RESULTS_NAME" ;; esac
   say "load started on a; it fires the $mode fault $fault_at s in, once b has requests in flight"
   wait_line a "logs/launch-load-$label.log" '^phase6_load ' $((trial_s + 120)) > /dev/null || die "the load of $label did not finish"
   get a "fire-$label.json" "$d/fire.json" || die "no fire record of $label on box a: the load did not reach the trigger"

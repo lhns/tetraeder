@@ -1,0 +1,57 @@
+{
+ "box": "63514903",
+ "host": "623721",
+ "machine": "151581",
+ "gpu": "RTX 3090",
+ "cpu_name": "Xeon\u00ae Gold 6330N ",
+ "host_threads": 56.0,
+ "all_in": 0.501,
+ "two_socket_hint": true,
+ "t_created": 1796133491.6616879,
+ "t": 1796133591.7385893,
+ "ssh_rc": 0,
+ "raw": {
+  "smi": [
+   [
+    "NVIDIA GeForce RTX 3090",
+    "280.00",
+    "350.00",
+    "350.00"
+   ]
+  ],
+  "memmax": "91400175616",
+  "cpumax": "2687999 100000",
+  "cpus": "56",
+  "model": "Intel(R) Xeon(R) Gold 6330N CPU @ 2.20GHz",
+  "sockets": "1",
+  "numa": "1"
+ },
+ "checks": {
+  "sockets": {
+   "ok": true,
+   "detail": "Socket(s) 1"
+  },
+  "numa": {
+   "ok": true,
+   "detail": "NUMA node(s) 1"
+  },
+  "power": {
+   "ok": false,
+   "detail": "NVIDIA GeForce RTX 3090 limit 280.0 W default 350.0 W LIMITED"
+  },
+  "memory": {
+   "ok": true,
+   "detail": "memory.max 91400175616"
+  },
+  "cuda": {
+   "ok": null,
+   "detail": "not run: a raw check failed"
+  }
+ },
+ "pass": false,
+ "kind": null,
+ "host_property_failures": [
+  "power"
+ ],
+ "list": "skip"
+}

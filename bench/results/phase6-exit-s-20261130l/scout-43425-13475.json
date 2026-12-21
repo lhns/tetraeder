@@ -1,0 +1,49 @@
+{
+ "box": "63340447",
+ "host": "43425",
+ "machine": "13475",
+ "t": 1796050003.7858684,
+ "ssh_rc": 0,
+ "raw": {
+  "smi": [
+   [
+    "NVIDIA GeForce RTX 3090",
+    "420.00",
+    "420.00",
+    "450.00"
+   ]
+  ],
+  "memmax": "1034310123520",
+  "cpumax": "9216000 100000",
+  "cpus": "96",
+  "model": "AMD EPYC 7K62 48-Core Processor",
+  "sockets": "1",
+  "numa": "1"
+ },
+ "checks": {
+  "sockets": {
+   "ok": true,
+   "detail": "Socket(s) 1"
+  },
+  "numa": {
+   "ok": true,
+   "detail": "NUMA node(s) 1"
+  },
+  "power": {
+   "ok": true,
+   "detail": "NVIDIA GeForce RTX 3090 limit 420.0 W default 420.0 W"
+  },
+  "memory": {
+   "ok": true,
+   "detail": "memory.max 1034310123520"
+  },
+  "cuda": {
+   "ok": true,
+   "detail": "cuda: ok"
+  }
+ },
+ "pass": true,
+ "kind": "scout",
+ "host_property_failures": [],
+ "list": "pass"
+}

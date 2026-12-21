@@ -9,7 +9,7 @@ You set limits such as a target tok/s, a quality floor and which devices it may 
 - Rules for contributors and agents: [AGENTS.md](AGENTS.md)
 - Tests, benchmarks, build modes and the testing roadmap: [docs/testing.md](docs/testing.md)
 
-Status (2026-11-19): M1 reached 2026-11-14; Phase 4 (own KV cache, continuous batching) passed its exit test 2026-11-17; Phase 5 (own executor, multi-GPU) is in progress. Where it stands: [docs/m2-plan.md](docs/m2-plan.md), section "Phase 5: where it stands".
+Status (2026-12-21): M1 reached 2026-11-14 and M2 (own KV cache and batching, own executor and multi-GPU) is done. M3 (Phase 6, several machines) has every part built and tested in CI; its judged two-machine session (Case S, ADR 0091) has no verdict: 16 sessions with about ten rented pairs to 2026-12-01 ended before the model download on host properties, link jitter and tooling, and the pair search is parked (ADR 0095). The llama.cpp pin (b12426) is 1133 commits behind mainline, whose MoE cache and drafting moved a lot since (see "Related engines"). Direction since 2026-12-21: [ADR 0095](docs/adr/0095-direction-after-landscape-20261221.md). Order and state of all work: [docs/roadmap.md](docs/roadmap.md).
 
 Targets Windows and Linux. Build and test: `cargo build --workspace && cargo test --workspace`.
 
@@ -58,6 +58,24 @@ Paired same-box ratios, Tetraeder over the other engine, worst case included. Ea
 - Two to four RTX 3090 against llama.cpp `-sm tensor` and `-sm layer` (2026-11-21, one host): 1.011 and 1.022 for tensor split, 1.008 and 0.987 for layer split.
 - Time to first token on the Claude Code replay against llama-server (2026-11-19): median 0.93 to 0.94, p90 0.84.
 
+## Related engines
+
+Engines this repo builds on, measures against or reads for ideas. Versions are those we pin or last measured; the rest of the field, with self-reported numbers, is in [docs/notes/landscape-20261221.md](docs/notes/landscape-20261221.md), and what changed in each since our last read is in [docs/notes/external-reads.md](docs/notes/external-reads.md) (2026-12-21).
+
+| Engine | How we use it | Our version | Upstream on 2026-12-21 |
+|---|---|---|---|
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | Vendored ggml and libllama (patch queue, `docs/sources.md`); baseline with its expert cache; behavior parity target | b12426 | b13559: Qwen4 MTP, the DFlash2 fix and shared draft buffers (the drafting API itself is already at our pin), `--moe-cache-fit` (#34318, merged 2026-12-17, after v1.2.0) |
+| [ik_llama.cpp](https://github.com/ikawrakow/ik_llama.cpp) | CPU and hybrid baseline; source of the Q4_K/Q6_K AVX-512 kernel (via KTransformers) | b25c3fd2 (2026-11-01) | 316 commits later: MoE cache, MTP, new quants |
+| [KTransformers](https://github.com/kvcache-ai/ktransformers) | Baseline for big MoE on one GPU and a big-RAM CPU; kernel source | 0.7.2 | 0.7.2 (kernel breadth since) |
+| [Colibri](https://github.com/JustVugg/colibri) | Baseline for models larger than RAM | v2.1.0 | v2.4.0: CPU and GPU expert overlap, MTP and DFlash2 |
+| [Strata](https://github.com/Niko1221/Strata) | Reference engine (`bench-strata-q36`), ideas only (`docs/notes/strata-parity.md`) | 0.2.20 | 0.2.36.1 |
+| [InferSSD](https://github.com/wici-ai/inferssd), [Surogate](https://github.com/invergent-ai/surogate) | Read-only studies (`docs/notes/`) | | |
+| [vLLM](https://github.com/vllm-project/vllm), [SGLang](https://github.com/sgl-project/sglang), [ExLlamaV3](https://github.com/turboderp-org/exllamav3), [mistral.rs](https://github.com/EricLBuehler/mistral.rs) | Design references in `docs/plan.md` (batching, prefix cache, quantization) | | |
+| [Speedy](https://github.com/DevDock-AI/Speedy), [Kinetic](https://github.com/Veloresearch/kinetic), [Basalt](https://github.com/jesdga95/basalt), [QuixiInfer](https://github.com/QuixiAI/QuixiInfer), [Magnitude](https://github.com/magnitudedev/magnitude) | Idea reads (`docs/notes/external-reads.md`) | | |
+| [Mantiq](https://github.com/dahanco/mantiq), [GPUStack](https://github.com/gpustack/gpustack), [QEngine](https://github.com/bpx03/QEngine) | New on 2026-12-21: per-machine calibrated tiering, heterogeneous cluster scheduling, 3090 tensor parallel; watched, not measured | | |
+| [MFlashKV](https://github.com/MiniMax-AI/MFlashKV) | Read-only study (`docs/notes/mflashkv-study.md`): its read timing comes from a retrained indexer; the prefill-tail cache warm-up is the idea we test | | |
+| [Unsloth](https://github.com/unslothai/unsloth) | Tool-call repair idea only (AGPL, no code) | | |
+
 ## Vast boxes
 
 All GPU work runs on ephemeral Vast.ai boxes through [taxameter](https://github.com/lhns/taxameter), a git dependency pinned by tag in `pyproject.toml`, configured in `taxameter.toml` (ADR 0021, 0029). Needs `uv`, `ssh`, `scp`, `tar` (Git Bash on Windows), the API key in `~/.config/vastai/vast_api_key` and the registered SSH key `~/.ssh/lrn_vast_ed25519`. State lives in `.vast/` (git-ignored). Rules for agents are in [AGENTS.md](AGENTS.md).
@@ -84,7 +102,7 @@ By default `crates/ggml-sys` builds libllama, ggml and ggml-base as shared libra
 
 Optional nightly stages take env vars, so launch with `$T run scripts/nightly.sh --env MOE_CHECK=1 --env GAP_PAIR=gate-tetraeder-cuda-dense` (add `--env BENCH_SPEC=phase2-baseline` for the Phase 2 baseline). `MOE_CHECK=1` runs the builder on the real Qwen3-30B-A3B (`crates/model/tests/real_moe.rs`, writes `builder-real-<HHMMSS>.json`); `GAP_PAIR=<phase0 pair id>` repeats that pair 10 times into `bench/results/<date>/gap/`. Neither changes the verdict. `nightly_wait_min` in `taxameter.toml` covers all stage limits.
 
-Commit before `provision` or `run`: only committed HEAD (plus the `vendor/llama.cpp` checkout) is pushed. The box image (`ghcr.io/lhns/tetraeder-box:<tag from vendor/PIN>`) is built by `.github/workflows/box-image.yml`; to use a plain CUDA image instead pass `--image nvidia/cuda:12.8.1-devel-ubuntu24.04` and `provision` installs the missing tools. `taxameter.toml` holds the policy (price cap 0.90 USD/h per box all-in, two instances per project, 1.80 USD/h across all projects on the account, 3 h per box, `auto_replace` off; a 4-GPU box may pass `--max-price 1.20`, see `AGENTS.md`); a `.vast/config.json` still overrides it locally. Project work on the box lives in the hooks `scripts/box_deps.sh` and `scripts/box_verify.sh`; taxameter's own helper files go to `/root/.taxameter` on the box.
+Commit before `provision` or `run`: only committed HEAD (plus the `vendor/llama.cpp` checkout) is pushed. The box image (`ghcr.io/lhns/tetraeder-box:<tag from vendor/PIN>`) is built by `.github/workflows/box-image.yml`; to use a plain CUDA image instead pass `--image nvidia/cuda:12.8.1-devel-ubuntu24.04` and `provision` installs the missing tools. `taxameter.toml` holds the policy (price cap 0.90 USD/h per box all-in, two instances per project, 1.80 USD/h across all projects on the account, 4 h per box, `auto_replace` off; a 4-GPU box may pass `--max-price 1.20`, see `AGENTS.md`); a `.vast/config.json` still overrides it locally. Project work on the box lives in the hooks `scripts/box_deps.sh` and `scripts/box_verify.sh`; taxameter's own helper files go to `/root/.taxameter` on the box.
 
 Windows Task Scheduler, run once from a prompt (the nightly time is an example). `conhost.exe --headless` keeps the tasks from opening a console window every run. Not registered by the repo; check `watchdog --dry-run` first. Tasks registered earlier with `uv run python scripts/vastctl.py nightly|watchdog --once` keep working: that file is now a shim for taxameter.
 

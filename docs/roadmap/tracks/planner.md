@@ -27,8 +27,12 @@ flowchart TB
     planner_node_predict_check["✔ Node prediction<br/>equals the cluster<br/>reference"]
     planner_costmodel_stream_terms["✔ Cost model 6 for<br/>streamed MoE"]
     planner_costmodel_v6_rest["✔ Cost model 6<br/>remaining parts"]
+    planner_kv_slot_prize[/"✔ KV against expert<br/>slots prize"/]
+    planner_first_run_calibration["⏸ Calibrate the<br/>machine on first run"]
     planner_cost_model_v5_host2[/"○ Cost model 5 second<br/>host"/]
     planner_footprint_validator_gap>"⚠ Planner footprint<br/>against the validator"]
+    planner_validator_per_layer_sizes>"⚠ Validator sizes<br/>units per layer"]
+    planner_elastic_kv["⛔ KV takes slots as<br/>context grows"]
     planner_low_bit_formats["⏸ One and two bit<br/>formats"]
     planner_ep_split["○ Expert-parallel<br/>split on two GPUs"]
     planner_ram_slots_zero["⏸ Plan experts with no<br/>RAM tier"]
@@ -58,17 +62,22 @@ flowchart TB
     planner_low_ram_modes ~~~ planner_node_predict_check
     planner_node_predict_check ~~~ planner_costmodel_stream_terms
     planner_costmodel_stream_terms ~~~ planner_costmodel_v6_rest
-    planner_costmodel_stream_terms ~~~ planner_cost_model_v5_host2
-    planner_costmodel_stream_terms ~~~ planner_footprint_validator_gap
-    planner_costmodel_v6_rest ~~~ planner_low_bit_formats
-    planner_cost_model_v5_host2 ~~~ planner_ep_split
-    planner_footprint_validator_gap ~~~ planner_ram_slots_zero
+    planner_costmodel_stream_terms ~~~ planner_kv_slot_prize
+    planner_costmodel_stream_terms ~~~ planner_first_run_calibration
+    planner_costmodel_v6_rest ~~~ planner_cost_model_v5_host2
+    planner_kv_slot_prize ~~~ planner_footprint_validator_gap
+    planner_first_run_calibration ~~~ planner_footprint_validator_gap
+    planner_cost_model_v5_host2 ~~~ planner_validator_per_layer_sizes
+    planner_footprint_validator_gap ~~~ planner_validator_per_layer_sizes
+    planner_validator_per_layer_sizes ~~~ planner_elastic_kv
+    planner_validator_per_layer_sizes ~~~ planner_low_bit_formats
+    planner_validator_per_layer_sizes ~~~ planner_ep_split
+    planner_elastic_kv ~~~ planner_ram_slots_zero
     planner_low_bit_formats ~~~ planner_slot_campaign
     planner_ep_split ~~~ planner_replan_part_b
     planner_ram_slots_zero ~~~ planner_live_replan
     planner_slot_campaign ~~~ planner_advisor_auto
     planner_replan_part_b ~~~ planner_split_layouts
-    planner_live_replan ~~~ planner_split_layouts
     planner_plan_ir --> planner_quality
     planner_plan_ir --> planner_core
     planner_core --> planner_exit
@@ -84,6 +93,9 @@ flowchart TB
     planner_cost_v4 --> planner_ep_prefill_recheck
     planner_node_predict_check --> planner_costmodel_stream_terms
     planner_costmodel_stream_terms --> planner_costmodel_v6_rest
+    planner_footprint_validator_gap --> planner_validator_per_layer_sizes
+    planner_kv_slot_prize --> planner_elastic_kv
+    planner_validator_per_layer_sizes --> planner_elastic_kv
     planner_cost_model_v5 --> planner_ep_split
     planner_low_ram_modes --> planner_ram_slots_zero
     planner_fill_tier --> planner_slot_campaign
@@ -103,12 +115,12 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class planner_plan_ir,planner_tier_cost,planner_replan,planner_fill_tier,planner_parallel_shapes,planner_cost_v3,planner_low_ram_modes,planner_node_predict_check,planner_costmodel_v6_rest unrated
-    class planner_quality,planner_exit,planner_detector,planner_cost_v2,planner_cost_v4,planner_cost_model_v5,planner_ep_prefill_recheck,planner_costmodel_stream_terms succ
+    class planner_quality,planner_exit,planner_detector,planner_cost_v2,planner_cost_v4,planner_cost_model_v5,planner_ep_prefill_recheck,planner_costmodel_stream_terms,planner_kv_slot_prize succ
     class planner_core vsucc
+    class planner_first_run_calibration,planner_low_bit_formats,planner_ram_slots_zero,planner_slot_campaign,planner_replan_part_b parked
     class planner_cost_model_v5_host2,planner_ep_split next
-    class planner_footprint_validator_gap finding
-    class planner_low_bit_formats,planner_ram_slots_zero,planner_slot_campaign,planner_replan_part_b parked
-    class planner_live_replan,planner_advisor_auto,planner_split_layouts blocked
+    class planner_footprint_validator_gap,planner_validator_per_layer_sizes finding
+    class planner_elastic_kv,planner_live_replan,planner_advisor_auto,planner_split_layouts blocked
 ```
 <!-- END GENERATED: track-planner -->
 
@@ -117,6 +129,9 @@ flowchart TB
 <!-- BEGIN GENERATED: table-planner -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `planner-kv-slot-prize` | KV against expert slots prize | experiment | ci | done | successful | 2026-12-21 | 2026-12-21 | memory-kv-auto |  |  | the planner reserves the full context of KV (kv bytes per token per layer times n_ctx, candidate.rs:182) before it places expert slots; beyond RAM every slot given to KV becomes disk reads | bench/results/kv-slot-prize-20261221/README.md; docs/adr/0095-direction-after-landscape-20261221.md; crates/planner/src/candidate.rs |
+| `planner-elastic-kv` | KV takes slots as context grows | feature | ci | blocked | unrated |  |  | planner-kv-slot-prize, bench-moe-cache-fit-pair, planner-validator-per-layer-sizes |  |  | Strata gives expert-cache slots back as the KV grows (--kv-grow); our plan sizes the KV for the full context up front | docs/adr/0095-direction-after-landscape-20261221.md; docs/notes/strata-parity.md; docs/adr/0097-elastic-kv-bands.md |
+| `planner-first-run-calibration` | Calibrate the machine on first run | feature | ci | parked | unrated |  |  | bench-planner-vs-manual |  |  |  | docs/adr/0095-direction-after-landscape-20261221.md; docs/notes/external-reads.md |
 | `planner-plan-ir` | One placement plan format | feature | none | done | unrated | 2026-10-29 | 2026-10-31 | ops-foundations |  |  |  | docs/adr/0006-one-placement-plan-ir.md; docs/adr/0027-placement-plan-ir-shape.md |
 | `planner-quality` | Quality profile per tensor | feature | none | done | successful | 2026-10-29 | 2026-11-10 | planner-plan-ir |  |  |  | docs/adr/0024-quantization-per-unit-and-quality-profile.md; docs/adr/0048-quality-profile-file-and-calibration-job.md |
 | `planner-core` | Planner, cost model and search | feature | none | done | very-successful | 2026-11-03 | 2026-11-03 | planner-plan-ir |  |  | pick 3.14 s vs llama.cpp fit 4.52 s | docs/adr/0040-planner-candidates-calibration-and-scoring.md; docs/adr/0007-measured-cost-model.md |
@@ -131,6 +146,7 @@ flowchart TB
 | `planner-cost-v4` | Price routed expert traffic | feature | none | done | successful | 2026-11-19 | 2026-11-19 | planner-cost-v3 |  | multi-defect-capture | +0.09 | docs/adr/0080-routed-slot-activation-traffic.md |
 | `planner-cost-model-v5` | Price decode at measured clocks | feature | local | done | successful | 2026-11-20 | 2026-11-21 | planner-cost-v4 |  |  |  | bench/results/s3c-20261119/costmodel-v5/README.md; bench/results/s3g-20261121/README.md; bench/results/v4a-20261121/README.md |
 | `planner-cost-model-v5-host2` | Cost model 5 second host | experiment | box-later | next | unrated |  |  | bench-m2-report |  |  |  |  |
+| `planner-validator-per-layer-sizes` | Validator sizes units per layer | defect | ci | next | unrated |  |  | planner-footprint-validator-gap |  |  |  |  |
 | `planner-footprint-validator-gap` | Planner footprint against the validator | defect | ci | next | unrated |  |  | cluster-planner-hardening |  |  |  |  |
 | `planner-live-replan` | Replan without draining | feature | local | blocked | unrated |  |  | multi-live-reshard |  |  |  |  |
 | `planner-advisor-auto` | Advisor applies safe changes itself | feature | local | blocked | unrated |  |  | bench-m3-report |  |  |  |  |
@@ -151,6 +167,9 @@ flowchart TB
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
+| `planner-kv-slot-prize` | KV against expert slots prize | threshold met at 32K pool rows for F16 and Q8_0 (12 to 34% fewer decode sync miss bytes at the 4K slot count) and at 128K for every format (33 to 85%); not met at 32K for Q8_0/Q4_0 (7 to 9%); replay kv-slot-prize-20261221 | the planner reserves the full context of KV (kv bytes per token per layer times n_ctx, candidate.rs:182) before it places expert slots; beyond RAM every slot given to KV becomes disk reads | Elastic KV is worth designing, mainly for 128K pools in F16 or Q8_0, while at 32K the cheaper Q8_0/Q4_0 format already returns most slots. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). The KV pool is one set of rows shared by all sequences (crates/model/src/qwen3.rs:131, crates/engine/src/config.rs:161), so the axis is pool rows, not sequences. Runs on the warm lane right after memory-tail-warm-replay. |  |  |  |  |
+| `planner-elastic-kv` | KV takes slots as context grows |  | Strata gives expert-cache slots back as the KV grows (--kv-grow); our plan sizes the KV for the full context up front | A static, validated plan with a band table (KV rows in use to VRAM slots per layer), every band checked by the validator (rule 5); slots go to KV as rows grow and return only when no sequence is live; each band priced by the cost model against a lower-bit KV format, with no fixed order between fewer slots and fewer bits (plan feature 3). | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Design ADR (read-only) may start once the prize passes; the build waits for all three prerequisites, not for engine-pin-refresh. The ADR revisits ADR 0084 (memory-kv-host, the same trade one tier down) and must answer whether a slot arena can release VRAM to the KV pool without a reload; if not, drain-and-restart per band with its reload cost priced. Judged on one box, band plan against full reservation: a win at short context and level within the noise band at full context; it rides the next 235B session, never a download of its own. Prize passed 2026-12-21 (planner-kv-slot-prize): the design ADR (read-only, Opus) may start; the build still waits for bench-moe-cache-fit-pair and planner-validator-per-layer-sizes; Q8_0/Q4_0 quality is not part of the prize. Design ADR 0097 (Proposed, 2026-12-21): mechanism is per-layer rebind (advisor, delegated by the owner; replaces drain-and-restart), first build on the own MoE builder on one node, grow first and shrink as a second PR, per-layer contexts as their own no-behavior-change PR held until the re-measure ends. Gated on three checks: the CUDA alloc/copy/free test on the re-measure box, the switch transient in replay, and the depth distribution from serving-kv-highwater-metric. |  |  |  |  |
+| `planner-first-run-calibration` | Calibrate the machine on first run |  |  | Measure the machine once at install (bandwidths, PCIe share, CPU lanes, read chunk, as Mantiq and Magnitude do) and feed the cost model, next to what crates/profiler and cluster profile already measure. | ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low; unpark if the planner pick loses to hand tuning in bench-planner-vs-manual. |  |  |  |  |
 | `planner-plan-ir` | One placement plan format |  |  | Every placement (which layer, expert and cache goes on which device and tier) is one plan in one format, with a validator and migration steps between plans, property-tested on every hardware fixture. |  |  |  |  |  |
 | `planner-quality` | Quality profile per tensor | m1-open, ADR 0048: Phase 3a met against ik_llama quant types |  | A measured profile of how much each tensor loses at each bit width lets the planner mix formats; at the same bytes the mix beats llama.cpp's presets and ik_llama.cpp's types. |  |  |  |  |  |
 | `planner-core` | Planner, cost model and search | MoE fixture score: regret 0.000, Spearman 0.997, pick 3.14 s vs llama.cpp fit 4.52 s | pick 3.14 s vs llama.cpp fit 4.52 s | Phase 3a: the planner enumerates candidate placements, prices each with a cost model calibrated on the machine, and explains, diffs and answers what-if questions. |  |  |  |  |  |
@@ -165,6 +184,7 @@ flowchart TB
 | `planner-cost-v4` | Price routed expert traffic | Cost model 4 (ADR 0080, routed-slot activation bytes) brings M4 ep-4 pp to +0.09. | +0.09 | Version 4 prices the activation bytes that expert parallel moves per routed expert, which brought the four-GPU expert-parallel prefill prediction close. |  |  |  |  |  |
 | `planner-cost-model-v5` | Price decode at measured clocks | passes with k applied to the 30B: 1800 against 1695, -0.024 |  | A GPU kept partly idle by a layer split runs at a lower clock than one GPU alone, so the 30B four-way layer split decodes slower than predicted wherever the single GPU boosts; the cost model has to price decode at the clock each layout actually gets. | Done when (ADR 0082, The check): 30B layer-4 e_tg within 0.08 on s3, s3b and s3c and the s3c layer-4/single tg ratio within 0.03 of measured, with host-20210 clocks; s3f2 bit-identical to v4 and its L36 within 0.03; every other candidate moved by at most 0.005; Rust and replica within 1%. Design: ADR 0082 (Proposed), brief V5 in docs/phase5-briefs.md. Offline check passes (branch track-cost-model-v5): layer-4/single tg within 0.03 and e_tg +0.001/-0.003/+0.067 on s3/s3b/s3c, s3f2 bit-identical with L36 230.9 against 231.8, 32B layer-4 moves 0.011, others 0; Rust-replica agreement pending CI. s3g-20261121 (first box run, host 20210 not clock-limited: busy 1800, low 1695): layer anchor held-out tg +0.019, 30B layer-4 e_tg +0.045, tp2-pp2 decode tail 1800 MHz; offline with the 30B busy clock the held-out is -0.021 and e_tg -0.001. Box check (item 5) passed on v4a-20261121 with k = 1.062 applied to the 30B (held-out -0.024, 30B layer-4 tg 1.007 measured over predicted). Layer anchor stays behind LAYER_ANCHOR=1 on 2 GPUs. |  |  |  |  |
 | `planner-cost-model-v5-host2` | Cost model 5 second host |  |  | Cost model 5 (clock-aware decode) is fitted and confirmed only on host 20210; check its predictions on a second 4-GPU host when one is usable. |  |  |  |  |  |
+| `planner-validator-per-layer-sizes` | Validator sizes units per layer |  |  | The validator counts every unit of a kind at the model's mean size, so a segment of heavy layers (the 235B's Q6_K ends) passes with fewer bytes than it holds; the planner's footprint guards planned segments, but a hand-written plan could pass and run out of memory. Also drop the GPU doubling in cluster_hardening n_nodes, which looks like a workaround. | Branch planner-validator-per-layer-sizes (122df186, on the held planner-footprint-validator-gap) moves the Case S pick to a 0..46 / b 46..94 because stage_memory and validate.rs charge each slot arena as slots x layers x the stage largest expert; by real per-layer sums the main pick a 0..44 / b 44..94 fits (b RAM cache 54.70 GB against 56.98 GB, GPUs 16.09 and 18.23 GB). Fix to do: charge each layer at its own largest expert in both checks; diagnostic test on branch diag-cut. Held until the Case S verdict. From the planner-footprint-validator-gap worker, 2026-11-26: ModelDesc sizing feeds the executor arenas, so the change needs care. |  |  |  |  |
 | `planner-footprint-validator-gap` | Planner footprint against the validator |  |  | A 7-node plan on 24 GB cards passes the planner's footprint but fails the validator with MemoryExceeded; find which accounting differs and make them agree, with a property test over the cluster fixtures (found by planner-costmodel-v6-rest; does not affect the two-node exit). |  |  |  |  |  |
 | `planner-live-replan` | Replan without draining |  |  | Replanning applies a new plan live instead of drain and restart (ADR 0009 until Phase 7), cheap moves first (plan feature 24, Phase 7 half). | Done when: a replan under load switches with zero failed requests and respects the switch limit. Phase 7, blocked behind the M3 report. |  |  |  |  |
 | `planner-advisor-auto` | Advisor applies safe changes itself |  |  | The advisor applies cheap, reversible changes (batch limits, KV budget, hot set) on its own, verifies the gain and rolls back what misses (plan feature 42, Phase 7 half). | Done when: an injected regression is rolled back, and advisor accuracy (predicted against achieved gain) is a metric. Risk (plan.md): advisor harm. Phase 7, blocked behind the M3 report. |  |  |  |  |

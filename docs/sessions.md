@@ -96,6 +96,57 @@ Traffic is 0.013 to 0.026 USD/GB (Vast `inet_down_cost`, tracks seen so far); bo
 
 **Result.** Phase 2 decode clause: builder `main-prefetch` and `main-repeat` decode at least KTransformers' and the llama.cpp cache's, with the two builder/KT ratios as the noise band (the bar is paired ratios only, never absolute tok/s across boxes). Read the gap stages with the table in ADR 0045, "Diagnosing the KTransformers decode gap". Commit the JSONs and update ADR 0045 and `docs/m1-open.md` item 1.
 
+## Beyond-RAM pairing at the refreshed baseline (ADR 0095, node `bench-moe-cache-fit-pair`)
+
+Not run yet. The earlier larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache (ADR 0045); the baseline build is now b13489 (`vendor/PIN` `baseline_tag`), whose `--moe-cache-fit` (#34318) picks the cache arguments itself.
+
+**Arms** (same box, 235B Q4_K_M, same prompt tokens, `STAGES` opt in; each with a `-repeat`, interleaved like the other pairs):
+
+| Stage | Build | Arguments |
+|---|---|---|
+| `main-overlap` / `main-prefetch` | the builder | as in B1 |
+| `llamacpp-cache-fit` | `/opt/llama.cpp-baseline` (b13489) | `--moe-cache-fit` and `-t` only; the picker chooses placement, cache size, load mode, ubatch and batch (`MOE_CACHE_FIT=1`); its log block and "same as" line are in the result JSON (`moe_cache_fit`) |
+| `llamacpp-cache` | `/opt/llama.cpp-baseline` (b13489) | hand-tuned: the stage's existing arguments (`-cmoe`, the tuner's `--moe-cache-mib` and share from `moe-tune`, `-lm`, `-ub`); this is the stage that was already there, now on the new build |
+| `llamacpp-cache-anchor` | `/opt/llama.cpp` (b12426, the engine pin build, unpatched) | the same arguments and tuner pick as `llamacpp-cache`; reproduces the old cache the earlier ratios used |
+
+Order: `moe-tune` first (its pick feeds `llamacpp-cache` and the anchor), then `main-prefetch`, `llamacpp-cache-fit`, `llamacpp-cache`, `llamacpp-cache-anchor`, then the repeats. `llamacpp-cache-dio` (`-lm dio`) stays available for the hand-tuned arm. Check `prompt.fnv1a64` equals the builder's and `cotenant_ok` before reading a pair.
+
+**Smoke before the download.** `uv run taxameter run --id <id> scripts/moe_cache_fit_smoke.sh` runs the fit arm on Qwen3-30B-A3B Q4_K_M (18.6 GB; the script fetches it) with a widened `-fitt` margin so the model does not fit and gets a cache, then runs the picker's own "same as" command line as a hand arm. About 10 min, exit 0 only if both runs are ok and a cache was picked. It writes `bench/results/<date>/moe-cache-fit-smoke/summary.json`. It checks that the picker runs in `llama-server` (the PR did not test it there), not speed.
+
+**Bar** (ADR 0095, set before any box): the worst of the pairs builder over `llamacpp-cache-fit`, over `llamacpp-cache` and over `llamacpp-cache-anchor` at or above 1.0 beyond the noise band, and the beyond-RAM claim stands. Any of them below 1.0 beyond the band reopens ADR 0095. A pair with `cotenant_ok` false, a missing `moe_cache_fit.applied` (the picker picked nothing) or a different `prompt.fnv1a64` is not a pair. The picker reads available RAM from `/proc/meminfo` and the cgroup, so it sees this script's balloon as the limit. The fit arm passes `-t` (the quota's cores, as every arm) because the picker counts host CPUs, not the container quota; a given `-t` is kept, which turns off the picker's thread choice. That loses nothing here: it lowers threads only when a CPU share is given and the picker never picks one.
+
+**No env var for the cache's in-graph path.** #34577 (merged 2026-12-18, in b13489) moved the pin of the mmap'd experts before the in-graph check. From b13489 the default `-lm auto` pins them at load (up to half the RAM minus 4 GiB) and the lookup and fill run in the graph by themselves; `GGML_CUDA_REGISTER_HOST` is not read by the cache, so no arm sets it. The path needs every expert of a device group pinned or in a pinned host buffer, so on a model beyond that budget (the 235B on a box under about 150 GB of RAM) the hand-tuned arm runs the host path, as before; the fit arm's `-lm none` or `dio` pick does not depend on the pin. Check the log lines `ubatches of up to 8 tokens look up and fill the cache within the graph` and `pinned ... MiB of mmap'd weights in place` in each result's server log: they say which path ran. No later PR up to b13559 changes the cache (`src/llama-moe-cache.cpp` is identical there).
+
+**Confound.** A loss is confounded by ggml backend kernels the engine rebase would bring (`llama-moe-cache.cpp` changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine (`engine-pin-refresh`).
+
+### Box brief
+
+Runs after: bench-baseline-pin-refresh merged and its image `b12426-ikb25c3fd2-blb4db4ebf` built. Never during another judged session. One box, within the caps (0.90 USD/h all-in, 4 h). Results name `remeasure-20261222` (or the day it runs).
+
+#### Box choice
+- One GPU, 24 GB or 48 GB card, AVX-512 host preferred (patch 0002 is AVX-512), fast NVMe (the beyond-RAM regime; ADR 0045 point 4 scopes the claim to read waits at most 18% of decode), host RAM well above 64 GB so the 64 GB balloon emulates the beyond-RAM case.
+- Gates as for every judged session: one NUMA node, power at default, idle, co-tenant, `cuda: ok`.
+- `--download-gb 150` on offers and create.
+
+#### Order on the box
+1. Provision, `cuda: ok`, gates.
+2. Smoke (about 10 min, before paying for the download): `uv run taxameter run --id <id> scripts/moe_cache_fit_smoke.sh` (Qwen3-30B-A3B, the fit arm with `-fitt` margin, then its "same as" hand arm). Stop if it exits nonzero.
+3. Start the 142 GB Qwen3-235B-A22B download. While the GPU is idle during it:
+   - ADR 0097 check 1: the standalone ggml-sys CUDA alloc, copy and free test at 235B sizes (50 switches up and down, no allocation failure, free VRAM back at start). Needs the test written first (not yet a node of its own; add it to planner-elastic-kv's work or skip if absent).
+   - The watchdog busy-pattern check (cluster-busy-pattern-phase6): start one `phase6_box.sh` job and read `taxameter status` health class; it must read busy, not idle.
+4. Beyond-RAM pairing (docs/sessions.md "Beyond-RAM pairing", exit_run.sh stages), interleaved, in this order so the deadline guard drops the tail first: builder (main-prefetch), `llamacpp-cache-fit`, `llamacpp-cache` (hand-tuned on b13489), main repeat, fit repeat, cache repeat, then `llamacpp-cache-anchor` (b12426) and its repeat last. 250 stage minutes plus 20 to 38 min download and build exceed 240: drop the anchor repeat first, then the anchor.
+5. Logged with every builder run (no extra rent):
+   - the ADR 0054 step parts: read_wait, cpu_ready, cpu_landed, pending steps per token, gpu_busy_pct;
+   - the GPU-group probe arm, `TETRAEDER_EXIT_TIME_GPU_GROUP=1`, as a separate probe run (its tok/s is not a result): gpu_group_ms, gpu_group_pair_share (ADR 0050 reopen gate: at least 5 ms and 3% of the step at the planner's VRAM share);
+   - the per-layer GPU time at two VRAM shares (cross-check), and the CPU part of CPU segments (decides the ik CPU MoE kernel row of ADR 0095).
+6. If the clock allows: the planner pick against `--moe-cache-fit` on the 30B (bench-planner-vs-manual's first point), and Colibri v2.4 if bench-colibri-repin is done and its stage fits.
+7. Fetch, `phase6_fetch_check.py`-style verification of the result dirs, destroy.
+
+#### Verdict (set before the box, ADR 0095 decision 3)
+- Worst of builder over fit, over hand-tuned (and over anchor if run) at or above 1.0 beyond the noise band: the beyond-RAM claim stands.
+- Below: ADR 0095 is reopened, starting with one rerun on the rebased engine (engine-pin-refresh), since ggml backend kernel changes are a confound.
+- Disqualified pairs as in docs/sessions.md (cotenant_ok false, prompt fnv1a64 differs).
+
 ## B1b: lever stages on a second 235B box (`b1b-levers`)
 
 **Box.** As B1. **Launch.** `$T run --id <id> scripts/session.sh --env SESSION=b1b-levers`. `--env B1_STAGES="..."` replaces the stage list (both B1 profiles; `exit_run.sh` runs them in the order of the list, once each; unset, in its code order; `DRY_RUN=1 STAGES="..." bash scripts/exit_run.sh` prints the sequence). After the 2026-11-10 verdict (low-bit KV failed the old absolute kv-quality bounds, since replaced by the excess-over-floor gate; the decode margin over KTransformers was within noise) the lever run swaps the kv stages for two more KTransformers pairs: `B1_STAGES="smoke disk-curve main-prefetch main-iosvc main-overlap trace ktransformers main-repeat main-overlap-repeat ktransformers-repeat"`. Stage `moe-tune` (about 45 min, `TUNE_MIN` 40) runs llama.cpp's cache tuner on the 235B under the balloon with the cache capped at the builder's VRAM slot bytes; a later `llamacpp-cache` in the same results directory runs the tuner's cache size and share instead of `CPU_SHARES`.

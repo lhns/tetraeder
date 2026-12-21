@@ -28,7 +28,10 @@ flowchart TB
     serving_parity_libllama["✔ Expose libllama<br/>capabilities"]
     serving_recurrent_reuse>"✔ Recurrent models<br/>break slot reuse"]
     serving_cuda_parity>"✔ libllama path<br/>differs on CUDA"]
-    serving_parity_remaining["○ Close the known<br/>parity gaps"]
+    serving_parity_remaining["✔ Close the known<br/>parity gaps"]
+    serving_parity_tool_template["✔ Parity fixture with<br/>tools, thinking"]
+    serving_kv_highwater_metric["○ Metric of KV rows in<br/>use"]
+    serving_parity_grammar["○ Match llama-server's<br/>parser grammar"]
     serving_multi_model["⏸ Several models at<br/>once"]
     serving_multi_lora["⏸ Swap and batch LoRA<br/>adapters"]
     serving_auth_quotas["⏸ Priorities, quotas<br/>and auth"]
@@ -60,9 +63,14 @@ flowchart TB
     serving_parity_endpoints ~~~ serving_recurrent_reuse
     serving_parity_endpoints ~~~ serving_cuda_parity
     serving_parity_libllama ~~~ serving_parity_remaining
-    serving_recurrent_reuse ~~~ serving_multi_model
-    serving_cuda_parity ~~~ serving_multi_lora
-    serving_parity_remaining ~~~ serving_auth_quotas
+    serving_recurrent_reuse ~~~ serving_parity_remaining
+    serving_cuda_parity ~~~ serving_parity_remaining
+    serving_parity_remaining ~~~ serving_parity_tool_template
+    serving_parity_remaining ~~~ serving_kv_highwater_metric
+    serving_parity_tool_template ~~~ serving_parity_grammar
+    serving_kv_highwater_metric ~~~ serving_multi_model
+    serving_kv_highwater_metric ~~~ serving_multi_lora
+    serving_parity_grammar ~~~ serving_auth_quotas
     serving_multi_model ~~~ serving_multimodal
     serving_multi_lora ~~~ serving_self_spec
     serving_auth_quotas ~~~ serving_mtp_drafts
@@ -84,6 +92,8 @@ flowchart TB
     serving_parity_fields --> serving_parity_endpoints
     serving_parity_endpoints --> serving_parity_libllama
     serving_parity_libllama --> serving_parity_remaining
+    serving_parity_remaining --> serving_parity_tool_template
+    serving_parity_tool_template --> serving_parity_grammar
     serving_gateway --> serving_multi_model
     serving_batching --> serving_multi_lora
     serving_gateway --> serving_auth_quotas
@@ -104,8 +114,8 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class serving_gateway,serving_real_engines,serving_prefix_cache,serving_tool_calls,serving_batching,serving_moe_batch,serving_spec_batching,serving_own_run_attention unrated
     class serving_speculative mixed
-    class serving_kv_layout,serving_c4_gap,serving_prefix_save,serving_parity_harness,serving_parity_sampling,serving_parity_fields,serving_parity_endpoints,serving_parity_libllama,serving_recurrent_reuse,serving_cuda_parity succ
-    class serving_parity_remaining,serving_mtp_libllama next
+    class serving_kv_layout,serving_c4_gap,serving_prefix_save,serving_parity_harness,serving_parity_sampling,serving_parity_fields,serving_parity_endpoints,serving_parity_libllama,serving_recurrent_reuse,serving_cuda_parity,serving_parity_remaining,serving_parity_tool_template succ
+    class serving_kv_highwater_metric,serving_parity_grammar,serving_mtp_libllama next
     class serving_multi_model,serving_multi_lora,serving_auth_quotas,serving_multimodal,serving_self_spec,serving_mtp_drafts,serving_prefix_first parked
 ```
 <!-- END GENERATED: track-serving -->
@@ -115,6 +125,7 @@ flowchart TB
 <!-- BEGIN GENERATED: table-serving -->
 | id | title | kind | lane | state | outcome | start | end | depends_on | replaced_by | qualified_by | headline | evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `serving-kv-highwater-metric` | Metric of KV rows in use | tooling | ci | next | unrated |  |  | planner-kv-slot-prize |  |  | band pruning for elastic KV needs the depth distribution of real requests, and nothing records the KV pool high-water rows today | docs/adr/0097-elastic-kv-bands.md |
 | `serving-gateway` | OpenAI and Anthropic gateway | feature | none | done | unrated | 2026-10-29 | 2026-10-31 | ops-foundations |  |  |  | docs/adr/0028-gateway.md |
 | `serving-real-engines` | Real engines behind the gateway | feature | none | done | unrated | 2026-11-03 | 2026-11-03 | serving-gateway, engine-libllama |  |  |  | docs/adr/0046-serving-real-engines-behind-the-gateway.md |
 | `serving-prefix-cache` | Prefix cache in host RAM | feature | none | done | unrated | 2026-11-03 | 2026-11-15 | serving-real-engines |  |  |  | docs/adr/0049-multi-entry-prefix-cache-and-lenient-anthropic-input.md |
@@ -133,7 +144,9 @@ flowchart TB
 | `serving-parity-endpoints` | Endpoint parity | feature | local | done | successful | 2026-11-23 | 2026-11-23 | serving-parity-fields |  |  | 12 gaps closed, 0 left | tests/conformance/parity/cases.yaml; docs/notes/llamacpp-parity.md; docs/adr/0089-endpoints-group-c.md; crates/gateway/tests/endpoints.rs; crates/scheduler/tests/scheduler.rs |
 | `serving-parity-libllama` | Expose libllama capabilities | feature | local | done | successful | 2026-11-23 | 2026-11-23 | serving-parity-endpoints |  |  | Group D: 7 of 8 rows done, model download refused | tests/conformance/parity/cases.yaml; docs/notes/llamacpp-parity.md; docs/adr/0090-libllama-capabilities.md; crates/gateway/tests/libllama_routes.rs; crates/scheduler/tests/libllama_caps.rs; crates/engine/tests/embed.rs |
 | `serving-parity-owner-scope` | LoRA, multimodal, multi-model scope | owner-decision | owner | done | n/a | 2026-11-23 | 2026-11-23 | serving-parity-libllama |  |  | parked until M3 | docs/notes/llamacpp-parity.md |
-| `serving-parity-remaining` | Close the known parity gaps | feature | local | next | unrated |  |  | serving-parity-libllama |  |  |  | tests/conformance/parity/cases.yaml; docs/notes/llamacpp-parity.md |
+| `serving-parity-remaining` | Close the known parity gaps | feature | local | done | successful | 2026-11-26 | 2026-11-27 | serving-parity-libllama |  |  | five of six gaps closed; forced tool_choice open | tests/conformance/parity/cases.yaml; docs/notes/llamacpp-parity.md; docs/adr/0093-parity-remaining-gaps.md |
+| `serving-parity-tool-template` | Parity fixture with tools, thinking | feature | local | done | successful | 2026-11-27 | 2026-11-27 | serving-parity-remaining |  |  | tools and thinking fixture; 2 gateway fixes; 7 gaps recorded | tests/conformance/parity/cases.yaml; tests/fixtures/qwen3-tools.jinja; docs/adr/0094-parity-tools-thinking-fixture.md; docs/notes/llamacpp-parity.md |
+| `serving-parity-grammar` | Match llama-server's parser grammar | feature | local | next | unrated |  |  | serving-parity-tool-template |  |  |  |  |
 | `serving-multi-model` | Several models at once | feature | none | parked | unrated |  |  | serving-gateway, planner-core |  |  |  |  |
 | `serving-multi-lora` | Swap and batch LoRA adapters | feature | none | parked | unrated |  |  | serving-batching |  |  |  |  |
 | `serving-auth-quotas` | Priorities, quotas and auth | feature | none | parked | unrated |  |  | serving-gateway |  |  |  |  |
@@ -151,6 +164,7 @@ flowchart TB
 
 | id | title | verdict | headline | in plain words | notes | confirmed | waiting on | queue order | order reason |
 |---|---|---|---|---|---|---|---|---|---|
+| `serving-kv-highwater-metric` | Metric of KV rows in use |  | band pruning for elastic KV needs the depth distribution of real requests, and nothing records the KV pool high-water rows today | Record the Chunked KV pool high-water rows per request as a histogram metric with a dashboard panel (rule 6), shipped on its own before elastic KV, so the depth distribution of real use can be read from /metrics. | ADR 0097 check 3 (advisor, delegated by the owner 2026-12-21). Only aggregate shares ever go into the repo; the private request log is never printed or committed. |  |  |  |  |
 | `serving-gateway` | OpenAI and Anthropic gateway |  |  | Phase 3b: an HTTP gateway with OpenAI- and Anthropic-style APIs, streaming, tool calls, chat templates and structured output. |  |  |  |  |  |
 | `serving-real-engines` | Real engines behind the gateway |  |  | The gateway serves real models through libllama and the MoE builder, with an SDK conformance suite and paired runs against llama-server. |  |  |  |  |  |
 | `serving-prefix-cache` | Prefix cache in host RAM |  |  | Saved model state for earlier prompts is kept in RAM, so a request that starts with a known prefix skips recomputing it; later also reused from running sequences. |  |  |  |  |  |
@@ -169,7 +183,9 @@ flowchart TB
 | `serving-parity-endpoints` | Endpoint parity | 645 passed, 2 skipped in 75.81s (pytest, test ubuntu-24.04, CI run 45116789518); the 12 group C gap cases pass, none xfail | 12 gaps closed, 0 left | Health, metrics, props, tokenize, detokenize, apply-template, native completion, Responses API, infill and API keys work as in llama-server (ADR 0083 group C, ADR 0089); input-token routes, suffix on completions, slots and LoRA routes are still open. |  |  |  |  |  |
 | `serving-parity-libllama` | Expose libllama capabilities | 722 passed, 2 skipped in 95.36s (pytest, test ubuntu-24.04, CI run 45145783401); the group D cases pass against llama-server, none xfail | Group D: 7 of 8 rows done, model download refused | Embeddings, rerank, KV cache types and offload, CPU-MoE, context shift and slot save and restore work on the libllama engine as in llama-server and the own builders refuse them with a pointer (ADR 0083 group D, ADR 0090); model download by name is refused, GET /slots and GPU runs are open. |  |  |  |  |  |
 | `serving-parity-owner-scope` | LoRA, multimodal, multi-model scope | Park until M3 (owner 2026-11-23) | parked until M3 | The owner decides from the gap matrix whether and in which order LoRA, several models, multimodal and audio, and other GPU backends are built, each with its own ADR (ADR 0083, group E). | The matrix is docs/notes/llamacpp-parity.md. |  |  |  |  |
-| `serving-parity-remaining` | Close the known parity gaps |  |  | The audit of ADR 0083 decision 6 found requests that work on llama-server and differ here, each now a strict gap case; json_object and json_schema response_format with llama-server's own grammar, forced tool_choice, continue_final_message with add_generation_prompt and prefill_assistant on the chat routes, the input_tokens routes, GET /slots and prompt arrays on /v1/completions; reasoning_budget_tokens, reasoning_format and the reasoning control route are open too, but the tiny fixture has no thinking template to show them. | Each gap case flips to pass in the change that closes it (strict xfail). The cases were written without a local llama-server, so CI is the first run. |  |  |  |  |
+| `serving-parity-remaining` | Close the known parity gaps | Since ADR 0093 (node `serving-parity-remaining`, 2026-11-26) five of the six gap cases pass under new ids and the suite has 123 cases (163 runs), one of them a strict gap case (`gap-tool-choice-required`). | five of six gaps closed; forced tool_choice open | ADR 0093 closed five of the six audit gaps in the gateway, the input_tokens routes, GET /slots, prompt arrays on /v1/completions (a batch with more prompts than slots used to hang), continue_final_message with add_generation_prompt and prefill_assistant, and response_format on llama-server's own grammar with only the JSON as content; forced tool_choice stays a strict gap because the fixture template renders no tools, and the reasoning controls stay open for lack of a thinking template (CI run 45910480502). | Behaviour change - a trailing assistant message on the OpenAI routes is continued without a flag, as llama-server does. GET /slots marks the first busy slots, not the real ones. A pin move must recheck the rebuilt response_format grammar. |  |  |  |  |
+| `serving-parity-tool-template` | Parity fixture with tools, thinking | CI run 46038711182 green on ubuntu and windows; of 13 new cases on qwen3-tools.jinja 6 pass against llama-server and 7 are strict gap cases | tools and thinking fixture; 2 gateway fixes; 7 gaps recorded | The parity suite now has a tool-and-thinking chat template and matches llama-server on the tools prompt, tool history, auto tool_choice and three thinking continuations; it found two gateway differences (tool descriptions, thinking markers), both fixed, and recorded seven strict gaps (forced and named tool_choice, response_format with tools or thinking, reasoning_format, reasoning_budget_tokens, the control route without an id). | Continuing a reasoning-only message is compared by token counts, not text (byte-noise reasoning differs in U+FFFD runs). |  |  |  |  |
+| `serving-parity-grammar` | Match llama-server's parser grammar |  |  | Close the seven strict gap cases on the qwen3-tools fixture; forced and named tool_choice on a thinking template (llama-server allows reasoning and text before the call, our mask starts the call at once), response_format with tools or thinking, reasoning_format none, reasoning_budget_tokens and the control route's 400 without an id. | Design call first - keeping the forcing mask is deliberate (it forces calls on real templates); copying llama-server means its parser grammar. |  |  |  |  |
 | `serving-multi-model` | Several models at once |  |  | The gateway serves several models and loads them on demand, with the planner sharing the hardware between them (plan feature 29). | Parked: Phase 9 (breadth) runs in parallel with M3 and M4, after M2 (plan.md, Roadmap); nothing is scheduled. Done when: a feature test loads a second model on request and serves both. |  |  |  |  |
 | `serving-multi-lora` | Swap and batch LoRA adapters |  |  | LoRA adapters (small fine-tuned add-ons to a model) are swapped live, and many of them run in one batch (plan feature 30). | Parked: Phase 9 (breadth) runs in parallel with M3 and M4, after M2 (plan.md, Roadmap); nothing is scheduled. Done when: a batch mixing adapters matches each adapter run alone. |  |  |  |  |
 | `serving-auth-quotas` | Priorities, quotas and auth |  |  | The gateway authenticates callers, enforces quotas and schedules by priority (plan feature 31). | Parked: Phase 9 (breadth) runs in parallel with M3 and M4, after M2 (plan.md, Roadmap); nothing is scheduled. Done when: feature tests for each. |  |  |  |  |
@@ -179,7 +195,7 @@ flowchart TB
 | `serving-self-spec` | Low-bit copy drafts for itself |  |  | A low-bit copy of the same model drafts tokens and the full model checks them, so output is unchanged at a speed between the two (plan feature 52). | Parked until after the Phase 4 verdict (m2-plan, 2026-11-15), then behind the rerun. Checked 2026-11-21: no low-bit draft copy in crates/scheduler. Done when: the planner weighs it as a plan option and a paired run shows a gain. |  |  |  |  |
 | `serving-strata-owner-scope` | Which Strata model families to add | Park until M3 (owner 2026-11-23) | parked until M3 | The owner decides whether Inkling 2 Mini, Hy4-Flash, Qwen3.8-Flash-Next, vision input and the AMD, Intel and Apple backends come in, each with its own ADR (ADR 0085). | Matrix docs/notes/strata-parity.md, class 3. |  |  |  |  |
 | `serving-recurrent-reuse` | Recurrent models break slot reuse | no_suffix_cut: 3 passed, 0 failed (cargo test, test ubuntu-24.04 and windows-latest, CI run 45101237756); engine_error_before_a_token_is_not_an_empty_success ok in openai and anthropic |  | A model whose memory cannot drop a suffix (Qwen3.6) now reuses only a prefix it keeps whole and otherwise clears the sequence and prefills the prompt, counted in tetraeder.kv.prefix.fallbacks; an engine error now ends an OpenAI stream with an error frame and DONE, is logged at error level with the request id, and no longer passes as an empty success. Checked with a fake backend only, no recurrent model fixture. |  |  |  |  |  |
-| `serving-mtp-libllama` | MTP drafts through libllama |  |  | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). | Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. |  |  |  |  |
+| `serving-mtp-libllama` | MTP drafts through libllama |  |  | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). | Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Corrected 2026-12-21 (ADR 0095 correction, ADR 0096): the MTP and DFlash C API is already at the pin, but the draft loop is common/speculative.cpp, which our build leaves out, so this needs a draft loop of our own (a Rust port or a C shim; check the common route of shim/schema.cpp first); only Qwen4 MTP needs engine-pin-refresh. Starts after the re-measure. Its judged pairing is also the Strata comparison: re-pin Strata (0.2.20 to 0.2.36 or later) there, not on a box of its own (ADR 0095 addendum 2026-12-21). |  |  |  |  |
 | `serving-cuda-parity` | libllama path differs on CUDA | CI run 45415720514 ubuntu the parity suite is green on CPU with reuse pinned off and the logprobs-after-reuse case; the CUDA band 0.03 is not yet run on a box |  | On CUDA the parity suite fails 4 libllama-engine cases that pass on CPU (repeat-penalty, seeded-sampler-names, logprobs, logprobs-shape); the same prompt gives tetraeder different logprobs between runs (-1.8332 and -1.8114 against llama-server's -1.8150 both times), so batch or reuse state changes CUDA numerics. | Found by bench-regression-gate on an A100. First check whether prefix reuse or batch composition differs from llama-server for these cases, then whether llama-server itself is run-to-run stable on CUDA; the conformance tolerance for CUDA may need a stated band (ADR 0083 decision 2 says CUDA and CPU). Diagnosed 2026-11-24 (stream-predict-20261124, A40, correctness only) - the 4 cases fail in the suite twice and pass with prefix reuse and the prompt caches off (tetraeder --no-prefix-reuse --cache-ram 0, llama-server --no-cache-prompt --cache-ram 0) and each alone on fresh servers; llama-server alone is stable across fresh servers but its second identical request on one server differs (logprob -1.8332 then -1.8114 on logprobs and logprobs-shape, the two values tetraeder shows). So the logits of a prompt evaluated from scratch and after reuse differ on CUDA in both engines, and which one a case sees depends on the cases before it. The own dense and moe engines run on the GPU (CUDA0 in the log, GPU memory 0 to 277 MiB). Left to do - decide the CUDA band or run those cases with reuse off in the CUDA run. |  |  |  |  |
 | `serving-prefix-first` | Admit longest prefix hit first |  |  | When several requests wait, admit first the one with the longest cached prefix (idea from QuixiInfer). | Parked: worth a run only if time to first token under contention misses the bar again (m2-plan, TTFT idea 2026-11-20). |  |  |  |  |
 

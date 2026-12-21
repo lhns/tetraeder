@@ -182,19 +182,21 @@ nodes:
   outcome: unrated
   evidence:
   - docs/notes/external-reads.md
+  - docs/notes/landscape-20261221.md
   verdict_quote: ''
   headline: ''
   depends_on: []
   replaced_by: []
   lane: none
   start: '2026-11-05'
-  end: '2026-11-20'
+  end: '2026-12-21'
   folded:
   - Review of Strata and Unsloth inference engines, docs updated (2026-11-05, session record)
   - Read-only study of Surogate (expert cache, multi-GPU, prefix cache) (2026-11-17, commit 6325416704, commit 93bc2a9f15, commit 2f04b14898)
   - InferSSD study notes (2026-11-19, commit 6ec88d18b0, commit 9b0d7b0b5a, commit 7b69981d5d, commit 6788ac4efb)
   - NanoQuant sub-1-bit quantization parked for Phase 9 (2026-11-19, session record)
   - External reads notes (Speedy, Kinetic, Basalt, QuixiInfer) (2026-11-20, commit 8fecfc2a37, commit 2248d2e04a, commit db28821add, commit 70f2d43cc4)
+  - Landscape survey and what changed in llama.cpp, ik_llama.cpp, KTransformers, Colibri, Strata since our pins; Mantiq, GPUStack, QEngine read (2026-12-21, docs/notes/landscape-20261221.md)
   overview: false
   plain: Read-only studies of other engines (Surogate, InferSSD, Speedy, Kinetic, Basalt, QuixiInfer) for ideas, each ranked with the test and the ADR it would change.
 - id: ops-owner-caps
@@ -537,6 +539,417 @@ nodes:
   - MoE multi-seq GPU test anchored on libllama gap (ADR 0071) (2026-11-17, commit 22c27c72ac, commit a0e714a537, commit 784dd809cb, commit e9630c9c51)
   overview: false
   plain: GPU logits never match the CPU bit for bit; the parity tests now allow the gap libllama itself shows between CUDA and CPU, relative to the logit scale.
+- id: bench-baseline-pin-refresh
+  title: Move the baseline pin forward
+  track: bench
+  kind: feature
+  state: done
+  outcome: unrated
+  evidence:
+  - docs/sessions.md
+  - scripts/moe_cache_fit_smoke.sh
+  - vendor/PIN
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: 'box image b12426-ikb25c3fd2-blb4db4ebf built (run 50720777713) and CI 50720784683 green'
+  headline: 'the llama.cpp baseline (vendor/PIN baseline_commit, b12426) predates the reworked MoE cache and --moe-cache-fit (#34318, merged 2026-12-17)'
+  depends_on:
+  - engine-pin-b12426
+  replaced_by: []
+  lane: ci
+  start: '2026-12-21'
+  end: '2026-12-21'
+  folded: []
+  overview: false
+  plain: 'Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec.'
+- id: planner-kv-slot-prize
+  title: KV against expert slots prize
+  track: planner
+  kind: experiment
+  state: done
+  outcome: successful
+  evidence:
+  - bench/results/kv-slot-prize-20261221/README.md
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - crates/planner/src/candidate.rs
+  verdict_quote: 'threshold met at 32K pool rows for F16 and Q8_0 (12 to 34% fewer decode sync miss bytes at the 4K slot count) and at 128K for every format (33 to 85%); not met at 32K for Q8_0/Q4_0 (7 to 9%); replay kv-slot-prize-20261221'
+  headline: 'the planner reserves the full context of KV (kv bytes per token per layer times n_ctx, candidate.rs:182) before it places expert slots; beyond RAM every slot given to KV becomes disk reads'
+  depends_on:
+  - memory-kv-auto
+  replaced_by: []
+  lane: ci
+  start: '2026-12-21'
+  end: '2026-12-21'
+  folded: []
+  overview: false
+  plain: 'Elastic KV is worth designing, mainly for 128K pools in F16 or Q8_0, while at 32K the cheaper Q8_0/Q4_0 format already returns most slots.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). The KV pool is one set of rows shared by all sequences (crates/model/src/qwen3.rs:131, crates/engine/src/config.rs:161), so the axis is pool rows, not sequences. Runs on the warm lane right after memory-tail-warm-replay.'
+- id: serving-kv-highwater-metric
+  title: Metric of KV rows in use
+  track: serving
+  kind: tooling
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0097-elastic-kv-bands.md
+  verdict_quote: ''
+  headline: 'band pruning for elastic KV needs the depth distribution of real requests, and nothing records the KV pool high-water rows today'
+  depends_on:
+  - planner-kv-slot-prize
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Record the Chunked KV pool high-water rows per request as a histogram metric with a dashboard panel (rule 6), shipped on its own before elastic KV, so the depth distribution of real use can be read from /metrics.'
+  notes: 'ADR 0097 check 3 (advisor, delegated by the owner 2026-12-21). Only aggregate shares ever go into the repo; the private request log is never printed or committed.'
+- id: planner-elastic-kv
+  title: KV takes slots as context grows
+  track: planner
+  kind: feature
+  state: blocked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/strata-parity.md
+  - docs/adr/0097-elastic-kv-bands.md
+  verdict_quote: ''
+  headline: 'Strata gives expert-cache slots back as the KV grows (--kv-grow); our plan sizes the KV for the full context up front'
+  depends_on:
+  - planner-kv-slot-prize
+  - bench-moe-cache-fit-pair
+  - planner-validator-per-layer-sizes
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'A static, validated plan with a band table (KV rows in use to VRAM slots per layer), every band checked by the validator (rule 5); slots go to KV as rows grow and return only when no sequence is live; each band priced by the cost model against a lower-bit KV format, with no fixed order between fewer slots and fewer bits (plan feature 3).'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Design ADR (read-only) may start once the prize passes; the build waits for all three prerequisites, not for engine-pin-refresh. The ADR revisits ADR 0084 (memory-kv-host, the same trade one tier down) and must answer whether a slot arena can release VRAM to the KV pool without a reload; if not, drain-and-restart per band with its reload cost priced. Judged on one box, band plan against full reservation: a win at short context and level within the noise band at full context; it rides the next 235B session, never a download of its own. Prize passed 2026-12-21 (planner-kv-slot-prize): the design ADR (read-only, Opus) may start; the build still waits for bench-moe-cache-fit-pair and planner-validator-per-layer-sizes; Q8_0/Q4_0 quality is not part of the prize. Design ADR 0097 (Proposed, 2026-12-21): mechanism is per-layer rebind (advisor, delegated by the owner; replaces drain-and-restart), first build on the own MoE builder on one node, grow first and shrink as a second PR, per-layer contexts as their own no-behavior-change PR held until the re-measure ends. Gated on three checks: the CUDA alloc/copy/free test on the re-measure box, the switch transient in replay, and the depth distribution from serving-kv-highwater-metric.'
+- id: memory-overlap-study
+  title: Study CPU and GPU expert overlap
+  track: memory
+  kind: experiment
+  state: done
+  outcome: dead-end
+  evidence:
+  - docs/notes/overlap-study.md
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  - docs/notes/mflashkv-study.md
+  verdict_quote: 'do not build ADR 0050 stage 2 as designed: the GPU expert group is about 2 to 8 ms per decode token (1 to 3%), below the 5 ms gate; stage 2 would hide under 1 ms before about 2 ms of extra graph cost'
+  headline: ''
+  depends_on:
+  - ops-external-reads
+  replaced_by: []
+  lane: none
+  start: '2026-12-21'
+  end: '2026-12-21'
+  folded: []
+  overview: false
+  plain: 'Read-only study of Colibri v2.3 (CPU expert compute during the GPU step, prefetch beside the step), ik_llama.cpp #3060 (GPU and CPU overlap), SolidAttention (FAST 2026) and Janus; verdict whether to build ADR 0050 stage 2 (GPU group asynchronous, designed, built only on evidence) and what ADR 0054 arrival-order compute already covers.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high. The build, if any, waits for bench-moe-cache-fit-pair.'
+- id: bench-colibri-repin
+  title: Re-pin Colibri to v2.4
+  track: bench
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  - scripts/colibri_build.sh
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-baseline-pin-refresh
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Move the Colibri baseline from v2.1.0 to v2.4.0 after checking it still runs the Qwen3-235B GGUF and that the bump needs no image rebuild; it rides the 235B session only if the stage budget fits.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high: Colibri v2.3 and v2.4 compete directly in the larger-than-RAM niche.'
+- id: bench-inferssd-pair
+  title: Pair against InferSSD
+  track: bench
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  - docs/notes/inferssd-study.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-moe-cache-fit-pair
+  replaced_by: []
+  lane: box
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'A beyond-RAM pairing against InferSSD, after checking it runs our model.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low.'
+- id: planner-first-run-calibration
+  title: Calibrate the machine on first run
+  track: planner
+  kind: feature
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-planner-vs-manual
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Measure the machine once at install (bandwidths, PCIe share, CPU lanes, read chunk, as Mantiq and Magnitude do) and feed the cost model, next to what crates/profiler and cluster profile already measure.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low; unpark if the planner pick loses to hand tuning in bench-planner-vs-manual.'
+- id: memory-prefetch-depth-replay
+  title: Prefetch depth 1 against 2
+  track: memory
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/mflashkv-study.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-external-reads
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Offline in the timed replay (crates/memory/src/replay/timed.rs models reads against deadlines in virtual time): prefetch depth 1 (the default, qwen3moe.rs) against 2 on the saved 235B trace, read waits per layer step against the compute window.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority medium; on the replay lane after planner-kv-slot-prize. From the MFlashKV study.'
+- id: memory-prefix-disk-measure
+  title: Measure the prefix disk tier
+  track: memory
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/adr/0087-prefix-cache-disk-tier.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - memory-prefix-ssd
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Measure --cache-disk restores against recompute on a box, including a shared drive with expert reads (spill writes competing with them), and check now, from scheduler/src/prefix_disk.rs, that a restore prices load against recompute like cluster-remote-kv.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority medium-low; the code read is free and comes first, the box measure later.'
+- id: bench-gpustack-baseline
+  title: GPUStack as cluster baseline
+  track: bench
+  kind: experiment
+  state: parked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/notes/external-reads.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-phase6-exit-s-2
+  replaced_by: []
+  lane: box
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'When multi-node resumes, a well-tuned GPUStack setup over the same machines as the manual-cluster baseline for the planner across hosts.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low.'
+- id: bench-planner-vs-manual
+  title: Planner against manual on one box
+  track: bench
+  kind: experiment
+  state: blocked
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - bench-moe-cache-fit-pair
+  replaced_by: []
+  lane: box
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'The niche claim on one box: the planner pick against llama.cpp --moe-cache-fit and a hand-tuned setup on mixed single-box configs (GPU count, VRAM, RAM, disk), worst pair counted.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority high; split out of bench-moe-cache-fit-pair so each node has one verdict.'
+- id: ops-engine-watch
+  title: Script the engine version watch
+  track: ops
+  kind: tooling
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - README.md
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - ops-external-reads
+  replaced_by: []
+  lane: none
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'A script of gh api tag and release reads for the engines in the README table, so the Upstream column and docs/notes/external-reads.md stay current.'
+  notes: 'ADR 0095 addendum 2026-12-21 (advisor, delegated by the owner). Priority low.'
+- id: memory-gpu-group-probe
+  title: Time the GPU expert group
+  track: memory
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - crates/model/tests/prefetch.rs
+  - docs/notes/overlap-study.md
+  - docs/adr/0050-decode-levers-overlap-low-bit-kv-frequency-tiers.md
+  verdict_quote: 'probe built, CPU-verified bitwise (prefetch.rs and overlap.rs probe tests), CI 50726993049 green; the re-measure box runs it'
+  headline: 'StepProfile has no GPU expert field and the ADR 0050 probe TETRAEDER_EXIT_TIME_GPU_GROUP was never built, so the GPU expert share of a decode step is only inferred (about 2 to 8 ms of 200)'
+  depends_on:
+  - memory-overlap-study
+  replaced_by: []
+  lane: ci
+  start: '2026-12-21'
+  end: '2026-12-21'
+  folded: []
+  overview: false
+  plain: 'A probe arm (not a timed arm) that runs each layer''s VRAM expert group as a standalone synchronous graph and sums it, with vram_pair_share, testable on the CPU; the re-measure box carries it. It decides the ADR 0050 stage 2 reopen gate (at least 5 ms and 3% of the step at the planner''s VRAM share).'
+  notes: 'ADR 0050 addendum and ADR 0095 correction 2026-12-21 (advisor, delegated by the owner). Small; build before the re-measure box if a lane is free, else that box logs only the cross-checks.'
+- id: memory-tail-warm-replay
+  title: Prefill-tail cache warm-up replay
+  track: memory
+  kind: experiment
+  state: done
+  outcome: dead-end
+  evidence:
+  - bench/results/tail-warm-replay-20261221/README.md
+  - docs/notes/mflashkv-study.md
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: 'tail:512 first-window synchronous miss bytes +145% against freq (112.2 against 45.9 MB per token), threshold at most 0.9x missed; replay tail-warm-replay-20261221'
+  headline: 'our excess disk reads sit in the first decode window after prefill; MFlashKV seeds its cache from what the last prompt tokens selected before decode'
+  depends_on:
+  - ops-external-reads
+  replaced_by: []
+  lane: ci
+  start: '2026-12-21'
+  end: '2026-12-21'
+  folded: []
+  overview: false
+  plain: 'Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change.'
+- id: engine-fp8-kv-fa
+  title: FP8 KV in flash attention
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - crates/ggml-sys/build.rs
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: 'the CUDA FP8 E4M3 KV kernels are at the pin, but GGML_CUDA_FA_QUANTS in build.rs lists only q4_0, q8_0, f16, bf16 and q8_0-q4_0'
+  depends_on:
+  - memory-kv-auto
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Add f8_e4m3-f8_e4m3 to the flash-attention KV formats the build compiles, with a parity test, so FP8 KV is a fourth format for --kv auto and the KV prize; independent of the engine rebase.'
+  notes: 'ADR 0095 correction 2026-12-21 (advisor, delegated by the owner). Small.'
+- id: ops-rebase-weekly-failing
+  title: Weekly rebase job keeps failing
+  track: ops
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - .github/workflows/rebase-weekly.yml
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: 'rebase-weekly.yml failed on 2026-11-16, 11-23, 11-30, 12-07 and 12-14'
+  depends_on:
+  - engine-pin-b12426
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Find why the weekly rebase of the patch queue onto llama.cpp head fails and fix it, so pin drift is visible every week instead of at a refresh.'
+  notes: 'ADR 0095 correction 2026-12-21 (advisor, delegated by the owner).'
+- id: engine-pin-refresh
+  title: Refresh the llama.cpp engine pin
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/notes/external-reads.md
+  - vendor/PIN
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/adr/0096-engine-pin-refresh-scope.md
+  verdict_quote: ''
+  headline: 'three of six patches are upstream at b13489, 0002 needs a guard, none of the 316 API names we use changed; the cost is the patch queue, re-recorded goldens and two parity boxes'
+  depends_on:
+  - bench-baseline-pin-refresh
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Move the engine pin (vendor/PIN commit) to b13489, the baseline tag: drop patches 0001, 0003 and 0004 (upstream as #34492, #32378, #33618), guard 0002 for BF16 output (#33024), keep 0005 and 0006, re-record the greedy goldens on both OSes, and run GPU parity on two boxes (one GPU on an AVX-512 host, two GPUs); never during a judged session.'
+  notes: 'ADR 0095 correction and ADR 0096 (advisor, delegated by the owner 2026-12-21): the CI part starts when lane l2 is free after the replay chain, branched from main after the baseline merge, and stays unmerged until the re-measure session ends.'
+
+- id: bench-moe-cache-fit-pair
+  title: Pair against llama.cpp moe-cache-fit
+  track: bench
+  kind: experiment
+  state: next
+  outcome: unrated
+  evidence:
+  - docs/notes/external-reads.md
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: 'our larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache; llama.cpp now picks its cache arguments itself (--moe-cache-fit, #34318) with pipelined direct I/O and pinned experts'
+  depends_on:
+  - bench-baseline-pin-refresh
+  replaced_by: []
+  lane: box
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold.'
+  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step: read wait, cpu_ready and cpu_landed from the ADR 0054 parts, the CPU part of CPU segments, the per-layer GPU time at two VRAM shares, and the GPU expert group from memory-gpu-group-probe if it is built in time (corrected 2026-12-21: no existing field gives it), which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine. During the 142 GB download, while the GPU idles, the box runs the ADR 0097 check 1: a standalone ggml-sys CUDA test of the per-layer alloc, copy and free sequence at 235B sizes on a nearly full card (50 switches up and down, no allocation failure, free VRAM back at its start value). The box runs the probe arm with TETRAEDER_EXIT_TIME_GPU_GROUP=1 (gpu_group_ms, gpu_group_pair_share in the step profile; untested on CUDA, where cap_compute row splitting can apply). Stage budget (2026-12-21): 250 stage minutes plus 20 to 38 min download and build is over 240, so drop llamacpp-cache-anchor-repeat first, then llamacpp-cache-anchor; the deadline guard skips from the end of the list. Box brief: docs/sessions.md, Beyond-RAM pairing.'
+
 - id: engine-pin-b12426
   title: Move to llama.cpp b12426
   track: engine
@@ -2414,23 +2827,105 @@ nodes:
   title: Close the known parity gaps
   track: serving
   kind: feature
-  state: next
-  outcome: unrated
+  state: done
+  outcome: successful
   evidence:
   - tests/conformance/parity/cases.yaml
   - docs/notes/llamacpp-parity.md
+  - docs/adr/0093-parity-remaining-gaps.md
+  verdict_quote: 'Since ADR 0093 (node `serving-parity-remaining`, 2026-11-26) five of the six gap cases pass under new ids and the suite has 123 cases (163 runs), one of them a strict gap case (`gap-tool-choice-required`).'
+  headline: 'five of six gaps closed; forced tool_choice open'
+  depends_on:
+  - serving-parity-libllama
+  replaced_by: []
+  lane: local
+  start: 2026-11-26
+  end: 2026-11-27
+  folded: []
+  overview: false
+  plain: ADR 0093 closed five of the six audit gaps in the gateway, the input_tokens routes, GET /slots, prompt arrays on /v1/completions (a batch with more prompts than slots used to hang), continue_final_message with add_generation_prompt and prefill_assistant, and response_format on llama-server's own grammar with only the JSON as content; forced tool_choice stays a strict gap because the fixture template renders no tools, and the reasoning controls stay open for lack of a thinking template (CI run 45910480502).
+  notes: 'Behaviour change - a trailing assistant message on the OpenAI routes is continued without a flag, as llama-server does. GET /slots marks the first busy slots, not the real ones. A pin move must recheck the rebuilt response_format grammar.'
+- id: planner-validator-per-layer-sizes
+  title: Validator sizes units per layer
+  track: planner
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence: []
   verdict_quote: ''
   headline: ''
   depends_on:
-  - serving-parity-libllama
+  - planner-footprint-validator-gap
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: The validator counts every unit of a kind at the model's mean size, so a segment of heavy layers (the 235B's Q6_K ends) passes with fewer bytes than it holds; the planner's footprint guards planned segments, but a hand-written plan could pass and run out of memory. Also drop the GPU doubling in cluster_hardening n_nodes, which looks like a workaround.
+  notes: 'Branch planner-validator-per-layer-sizes (122df186, on the held planner-footprint-validator-gap) moves the Case S pick to a 0..46 / b 46..94 because stage_memory and validate.rs charge each slot arena as slots x layers x the stage largest expert; by real per-layer sums the main pick a 0..44 / b 44..94 fits (b RAM cache 54.70 GB against 56.98 GB, GPUs 16.09 and 18.23 GB). Fix to do: charge each layer at its own largest expert in both checks; diagnostic test on branch diag-cut. Held until the Case S verdict. From the planner-footprint-validator-gap worker, 2026-11-26: ModelDesc sizing feeds the executor arenas, so the change needs care.'
+- id: engine-avx-drift-skip
+  title: AVX drift skip in spec tests
+  track: engine
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - docs/adr/0073-engine-pin-b12426.md
+  - crates/scheduler/tests/spec_builder.rs
+  verdict_quote: 'CI run 45895321742 success; DL sse42 5 strict passes, DL ivybridge 5 skipped, native avx 5 skipped'
+  headline: 'K-quant drift skipped on every 256-bit AVX tier'
+  depends_on: []
+  replaced_by: []
+  lane: ci
+  start: 2026-11-26
+  end: 2026-11-27
+  folded: []
+  overview: false
+  plain: The five spec_builder CPU failures on the AVX-only docker host were the ADR 0073 K-quant batch drift, not a regression; the tests now skip on any AVX tier without AVX-512 and assert bit equality only without AVX.
+  notes: ''
+- id: serving-parity-tool-template
+  title: Parity fixture with tools, thinking
+  track: serving
+  kind: feature
+  state: done
+  outcome: successful
+  evidence:
+  - tests/conformance/parity/cases.yaml
+  - tests/fixtures/qwen3-tools.jinja
+  - docs/adr/0094-parity-tools-thinking-fixture.md
+  - docs/notes/llamacpp-parity.md
+  verdict_quote: 'CI run 46038711182 green on ubuntu and windows; of 13 new cases on qwen3-tools.jinja 6 pass against llama-server and 7 are strict gap cases'
+  headline: 'tools and thinking fixture; 2 gateway fixes; 7 gaps recorded'
+  depends_on:
+  - serving-parity-remaining
+  replaced_by: []
+  lane: local
+  start: 2026-11-27
+  end: 2026-11-27
+  folded: []
+  overview: false
+  plain: The parity suite now has a tool-and-thinking chat template and matches llama-server on the tools prompt, tool history, auto tool_choice and three thinking continuations; it found two gateway differences (tool descriptions, thinking markers), both fixed, and recorded seven strict gaps (forced and named tool_choice, response_format with tools or thinking, reasoning_format, reasoning_budget_tokens, the control route without an id).
+  notes: 'Continuing a reasoning-only message is compared by token counts, not text (byte-noise reasoning differs in U+FFFD runs).'
+- id: serving-parity-grammar
+  title: Match llama-server's parser grammar
+  track: serving
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence: []
+  verdict_quote: ''
+  headline: ''
+  depends_on:
+  - serving-parity-tool-template
   replaced_by: []
   lane: local
   start: ''
   end: ''
   folded: []
   overview: false
-  plain: The audit of ADR 0083 decision 6 found requests that work on llama-server and differ here, each now a strict gap case; json_object and json_schema response_format with llama-server's own grammar, forced tool_choice, continue_final_message with add_generation_prompt and prefill_assistant on the chat routes, the input_tokens routes, GET /slots and prompt arrays on /v1/completions; reasoning_budget_tokens, reasoning_format and the reasoning control route are open too, but the tiny fixture has no thinking template to show them.
-  notes: 'Each gap case flips to pass in the change that closes it (strict xfail). The cases were written without a local llama-server, so CI is the first run.'
+  plain: Close the seven strict gap cases on the qwen3-tools fixture; forced and named tool_choice on a thinking template (llama-server allows reasoning and text before the call, our mask starts the call at once), response_format with tools or thinking, reasoning_format none, reasoning_budget_tokens and the control route's 400 without an id.
+  notes: 'Design call first - keeping the forcing mask is deliberate (it forces calls on real templates); copying llama-server means its parser grammar.'
 - id: cluster-transport-wan
   title: Transport latency between two boxes
   track: cluster
@@ -3904,7 +4399,7 @@ nodes:
   folded: []
   overview: false
   plain: Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23).
-  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts.'
+  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Corrected 2026-12-21 (ADR 0095 correction, ADR 0096): the MTP and DFlash C API is already at the pin, but the draft loop is common/speculative.cpp, which our build leaves out, so this needs a draft loop of our own (a Rust port or a C shim; check the common route of shim/schema.cpp first); only Qwen4 MTP needs engine-pin-refresh. Starts after the re-measure. Its judged pairing is also the Strata comparison: re-pin Strata (0.2.20 to 0.2.36 or later) there, not on a box of its own (ADR 0095 addendum 2026-12-21).'
 - id: ops-review-group-d
   title: Review group D and the fixes
   track: ops
@@ -4834,6 +5329,116 @@ nodes:
   folded: []
   overview: false
   plain: 'The Case S summary and driver gain the advisor checks of 2026-11-26 (link gate on fitted rates, balloon released for the download, budget re-measured after install, peak GPU memory under 24,576 MiB on cards over 24 GiB, n/a for CPU-only segments), the cost model prices each micro-batch chunk as a ubatch of its own, and the Case F trigger is fixed; no verdict was measured.'
+- id: cluster-case-s-reap-proof
+  title: Case S driver survives reaping
+  track: cluster
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - scripts/phase6_exit_s.sh
+  - scripts/phase6_box.sh
+  - scripts/phase6_pair_create.sh
+  - tests/test_phase6_exit_s_reap.py
+  - tests/test_phase6_pair_create.py
+  - docs/box-driver.md
+  verdict_quote: 'CI 46262475834 real-binary reap test, 1 passed, 3 deselected'
+  headline: 'the Case S driver runs stage by stage from a journal, each local call under about 100 s, so a reaped shell resumes instead of leaving boxes billing undriven'
+  depends_on:
+  - cluster-case-s-checks
+  replaced_by: []
+  lane: ci
+  start: '2026-11-29'
+  end: '2026-11-30'
+  folded: []
+  overview: false
+  plain: 'Box jobs launch detached with done and rc records, the driver keeps a journal of finished stages and exits 75 while a stage runs, and pair renting writes pair.env first so a killed rent never leaves boxes without a driver; a CI test kills the driver mid-stage and resumes it with the real binaries; no verdict was measured.'
+- id: cluster-fetch-check-early-stop
+  title: Fetch check after early stop
+  track: cluster
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - tests/test_phase6_fetch_check.py
+  - scripts/phase6_exit_s.sh
+  - scripts/phase6_fetch_check.py
+  - bench/results/phase6-exit-s-20261130m/README.md
+  verdict_quote: 'CI 46645774989 green on every job, phase6_fetch_check --stage-reached bulk passes a session stopped after a failed bulk screen'
+  headline: 'phase6_fetch_check.py --stage-reached gates asks for session.json, which the driver writes only in setup, so a pair ending at gates or bulk cannot pass it'
+  depends_on:
+  - cluster-case-s-reap-proof
+  replaced_by: []
+  lane: ci
+  start: '2026-11-30'
+  end: '2026-12-01'
+  folded: []
+  overview: false
+  plain: 'Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.'
+- id: cluster-case-s-scout-keep
+  title: Scout box kept as box a
+  track: cluster
+  kind: tooling
+  state: done
+  outcome: unrated
+  evidence:
+  - scripts/phase6_scout.py
+  - scripts/phase6_pair_finder.py
+  - tests/test_phase6_scout.py
+  - docs/box-driver.md
+  verdict_quote: 'CI 46646770869 green on every job'
+  headline: 'a scout box that passes every check can be kept as box a of a pair created at once (--keep-on-pass, --ports 7000, finder --assume-pass), never held for a partner'
+  depends_on:
+  - cluster-fetch-check-early-stop
+  replaced_by: []
+  lane: ci
+  start: '2026-12-01'
+  end: '2026-12-01'
+  folded: []
+  overview: false
+  plain: 'After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.'
+- id: cluster-busy-pattern-phase6
+  title: Phase 6 jobs count as busy
+  track: cluster
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - taxameter.toml
+  - bench/results/phase6-exit-s-20261201n/README.md
+  verdict_quote: ''
+  headline: 'the taxameter watchdog stopped both Case S boxes as idle during the gates; the busy pattern now names the phase 6 box scripts, but box a was stopped again at 19:41 after a gates job ran under it'
+  depends_on:
+  - cluster-case-s-reap-proof
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Find why the extended [box] busy pattern did not register the gates job (likely the on-box watchdog keeps the environment it started with) and prove on a box that a phase 6 job, the balloon hold and the download count as busy before the next pair.'
+- id: cluster-call-budget-start
+  title: Call budget from first step
+  track: cluster
+  kind: defect
+  state: done
+  outcome: unrated
+  evidence:
+  - tests/test_phase6_exit_s_reap.py
+  - docs/box-driver.md
+  - scripts/phase6_exit_s.sh
+  - bench/results/phase6-exit-s-20261201n/README.md
+  verdict_quote: 'CI 50727813175 green with test_the_call_budget_counts_from_the_first_step_not_from_the_script_start run in the Linux suite (1099 passed, 3 unrelated skips)'
+  headline: 'P6_CALL_BUDGET_S counts from the driver start, which takes about 55 s on the local machine, so at 50 s a stage call returns before its first step'
+  depends_on:
+  - cluster-case-s-reap-proof
+  replaced_by: []
+  lane: ci
+  start: '2026-12-21'
+  end: '2026-12-21'
+  folded: []
+  overview: false
+  plain: 'Count the per-call budget from the first step of the stage, so a slow start cannot make every call a no-op.'
 - id: cluster-case-s-pair-finder
   title: Case S box pair finder
   track: cluster
@@ -4882,9 +5487,22 @@ nodes:
   title: Phase 6 exit Case S, rerun
   track: bench
   kind: session
-  state: next
+  state: parked
   outcome: unrated
-  evidence: []
+  evidence:
+  - bench/results/phase6-exit-s-20261126c/README.md
+  - bench/results/phase6-exit-s-20261127/README.md
+  - bench/results/phase6-exit-s-20261127e/README.md
+  - bench/results/phase6-exit-s-20261127f/README.md
+  - bench/results/phase6-exit-s-20261127g/README.md
+  - bench/results/phase6-exit-s-20261127h/README.md
+  - bench/results/phase6-exit-s-20261127i/README.md
+  - bench/results/phase6-exit-s-20261127j/README.md
+  - bench/results/phase6-exit-s-20261127k/README.md
+  - bench/results/phase6-exit-s-20261130l/scout-43425-13475.json
+  - bench/results/phase6-exit-s-20261130l/README.md
+  - bench/results/phase6-exit-s-20261130m/README.md
+  - bench/results/phase6-exit-s-20261201n/README.md
   verdict_quote: ''
   headline: ''
   depends_on:
@@ -4898,7 +5516,7 @@ nodes:
   folded: []
   overview: false
   plain: 'The judged Case S on a pair the finder lists (3090 plus A40 or two 3090s), under ADR 0091 and the rule log: at most two attempts that reach the download, boxes up to 4 h each (user one-off, 2026-11-26).'
-  notes: 'Attempt 2026-11-26 evening (bench/results/phase6-exit-s-20261126c): no verdict. Pairs vanished within minutes, so scripts/phase6_pair_create.sh now finds and creates both boxes in one step; the pair 3090 host 45726 plus A40 host 682584 came up, and 682584 failed the one-NUMA gate at first SSH (2 sockets, 2 NUMA nodes); both destroyed before build and download, about 0.21 USD for three boxes, 0 of 2 download attempts used. 682584 is now skipped. The 4 h one-off is used; a retry runs under 3 h (170 min padded fits only without the report-only runs) unless the owner grants a new one.'
+  notes: 'Parked 2026-12-21 (ADR 0095, advisor, delegated by the owner): 16 session directories, about ten rented pairs, no download, about 5 USD, every stop from the test bed or tooling. Resumes when the owner has two machines, or when cluster-busy-pattern-phase6 and cluster-call-budget-start are fixed and the credit covers two downloads; the M3 gate is unchanged. Host 43425 was box b in both bulk failures with one slow b to a transfer each time (attempts m and p); no ruling while parked. Attempts n to p 2026-12-01 (bench/results/phase6-exit-s-20261201n): no verdict. Scout 623721 power capped (skip list). The same-country pair 45726/7543 plus 43425/13475 (Japan) passed the gates and failed the bulk screen, one slow b->a transfer from 43425 moving the prediction +0.289 against 0.08 (its second such failure as b); before that the taxameter watchdog stopped both boxes as idle during the gates (attempt o), because no phase 6 script was in the busy pattern and the 50 s call budget was spent before the first step; about 1.45 USD, 0 of 2 download attempts used. Attempt m 2026-11-30 evening (bench/results/phase6-exit-s-20261130m): no verdict. The first pass-only pair, 79466/41880 (Quebec) plus 43425/13475 (Japan), passed the gates on both boxes and failed the bulk screen, one slow b->a transfer moving the prediction +0.113 against 0.08; both destroyed before build and download, about 0.20 USD, 0 of 2 download attempts used, no host skipped. Attempt l 2026-11-30 afternoon (bench/results/phase6-exit-s-20261130l): scouts at 14:29 (box stalled 10 min, one stall) and 15:41 on host 43425 machine 13475 (EPYC 7K62); the second passed every scout check (1 socket, 1 NUMA node, 420 of 420 W, memory.max 1034 GB, cuda ok, checked after the local reaper killed the probe) and joins the pass list, which makes 45726 plus 43425 a pass-only pair; about 0.19 USD. Attempt j 2026-11-27 evening (bench/results/phase6-exit-s-20261127j): scouts, no pair, no verdict. Partners are learned apart from pairing (advisor, delegated by the owner 2026-11-27): a pass list of machines, --pass-only, scripts/phase6_scout.py rents one box for its first-SSH host checks and destroys it. Seven boxes, about 0.33 USD: 543999 passed (pass list); 440607 and 88516 power capped, 710540 two sockets, 22965 a second stall (skip list); two single stalls. No two pass-list machines were on offer together (45726 absent); the search stopped at 19:04 when the local machine ran low on memory. Attempts f to i 2026-11-27 afternoon (bench/results/phase6-exit-s-20261127f to i): no verdict. A 2 h foreground search (14:39 to 16:38), the finder now ranking pairs with hosts that passed the gates before first (79466, 45726); four pairs came up, each with 79466 as one box, none reached the bulk screen: f host 195919 power capped 300 of 420 W, g an L40S on host 710540 stayed loading past 10 min, h host 560104 two sockets and two NUMA nodes, i host 22965 never opened SSH. 79466 passed every gate it ran; 195919 and 560104 are now skipped; about 0.66 USD, 0 of 2 download attempts used. Open tooling items: a partner offer was often gone at create, leaving a lone box destroyed within a minute (start the second create only after the first is rented, or recheck the offer first), and the raw offer row has the host thread count, a possible dual-socket ranking hint. Attempt e 2026-11-27 night (bench/results/phase6-exit-s-20261127e): no verdict. Two 3090s on hosts 306949 and 79466; b was ready with cuda ok, a stayed loading with its ssh proxy refusing for 15 min, so both were destroyed at the driver deadline before the gates, build and download, about 0.22 USD, 0 of 2 download attempts used; no host skipped (one stall); the 4 h one-off carries to the next pair. Attempt 2026-11-27 night (bench/results/phase6-exit-s-20261127): no verdict. The only listed pair, two 3090s on hosts 392144 and 79466, passed NUMA, RAM, cuda, idle and co-tenant, but host 392144 caps its card at 360 of 370 W, so the power gate failed at the gates stage; both destroyed before bulk, build and download, about 0.25 USD, 0 of 2 download attempts used; 392144 is now skipped. Attempt 2026-11-26 evening (bench/results/phase6-exit-s-20261126c): no verdict. Pairs vanished within minutes, so scripts/phase6_pair_create.sh now finds and creates both boxes in one step; the pair 3090 host 45726 plus A40 host 682584 came up, and 682584 failed the one-NUMA gate at first SSH (2 sockets, 2 NUMA nodes); both destroyed before build and download, about 0.21 USD for three boxes, 0 of 2 download attempts used. 682584 is now skipped. A new 4 h one-off (owner, 2026-11-27, "4h again") covers the next judged session. Tooling gaps from attempt e - a local pair_create run can be reaped mid-run (the driver now rents in the foreground and adopts at once), and a fresh worktree lacks .vast/config.json disk_gb 230. Attempt k 2026-11-27 night (bench/results/phase6-exit-s-20261127k): pass-only search 21:59 to 22:45, no pair (79466/41880 on offer, 543999 and 45726 not), no box rented, 0 USD; stopped when the local memory reaper killed the idle poll shell, which a judged session''s long stage calls would also hit.'
 - id: cluster-short-prefix-dropped
   title: Short idle prefix taken unsaved
   track: cluster
