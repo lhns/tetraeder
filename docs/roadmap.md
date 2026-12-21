@@ -297,8 +297,6 @@ flowchart TB
 | Cost model, version 2 | ✔ done · successful ⚠ | Version 2 prices experts, the output head, all-reduce latency and pipelined prefill separately; on a two-GPU rehearsal every candidate came within the 15% the Phase 5 test allows. |
 | Price decode at measured clocks | ✔ done · successful | A GPU kept partly idle by a layer split runs at a lower clock than one GPU alone, so the 30B four-way layer split decodes slower than predicted wherever the single GPU boosts; the cost model has to price decode at the clock each layout actually gets. |
 | Cost model 5 second host | ○ next | Cost model 5 (clock-aware decode) is fitted and confirmed only on host 20210; check its predictions on a second 4-GPU host when one is usable. |
-| Validator sizes units per layer | ⚠ open | The validator counts every unit of a kind at the model's mean size, so a segment of heavy layers (the 235B's Q6_K ends) passes with fewer bytes than it holds; the planner's footprint guards planned segments, but a hand-written plan could pass and run out of memory. Also drop the GPU doubling in cluster_hardening n_nodes, which looks like a workaround. |
-| Planner footprint against the validator | ⚠ open | A 7-node plan on 24 GB cards passes the planner's footprint but fails the validator with MemoryExceeded; find which accounting differs and make them agree, with a property test over the cluster fixtures (found by planner-costmodel-v6-rest; does not affect the two-node exit). |
 | Replan without draining | ⛔ blocked | Replanning applies a new plan live instead of drain and restart (ADR 0009 until Phase 7), cheap moves first (plan feature 24, Phase 7 half). |
 | Advisor applies safe changes itself | ⛔ blocked | The advisor applies cheap, reversible changes (batch limits, KV budget, hot set) on its own, verifies the gain and rolls back what misses (plan feature 42, Phase 7 half). |
 | Separate prefill and decode layouts | ⛔ blocked | The planner may choose one layout for prefill and another for decode, sharing the weights (plan feature 40). |
@@ -396,8 +394,6 @@ flowchart TB
 - `engine-fp8-kv-fa`: FP8 KV in flash attention
 - `ops-rebase-weekly-failing`: Weekly rebase job keeps failing
 - `engine-pin-refresh`: Refresh the llama.cpp engine pin
-- `planner-validator-per-layer-sizes`: Validator sizes units per layer
-- `planner-footprint-validator-gap`: Planner footprint against the validator
 - `engine-dense-amx`: Dense builder speed on AMX CPUs
 - `cluster-busy-pattern-phase6`: Phase 6 jobs count as busy
 
@@ -457,7 +453,7 @@ Generated on 2026-12-21.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 9 done</summary>
+<details><summary><b>Dec 2026</b>: 11 done</summary>
 
 - `cluster-case-s-scout-keep`: Scout box kept as box a (✔ done · unrated). After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.
 - `cluster-fetch-check-early-stop`: Fetch check after early stop (✔ fixed). Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.
@@ -472,7 +468,9 @@ Generated on 2026-12-21.
   - InferSSD study notes (2026-11-19)
   - NanoQuant sub-1-bit quantization parked for Phase 9 (2026-11-19)
   - External reads notes (Speedy, Kinetic, Basalt, QuixiInfer) (2026-11-20)
+- `planner-footprint-validator-gap`: Planner footprint against the validator (✔ fixed). A 7-node plan on 24 GB cards passes the planner's footprint but fails the validator with MemoryExceeded; find which accounting differs and make them agree, with a property test over the cluster fixtures (found by planner-costmodel-v6-rest; does not affect the two-node exit).
 - `planner-kv-slot-prize`: KV against expert slots prize (✔ done · successful). Elastic KV is worth designing, mainly for 128K pools in F16 or Q8_0, while at 32K the cheaper Q8_0/Q4_0 format already returns most slots.
+- `planner-validator-per-layer-sizes`: Validator sizes units per layer (✔ fixed). The validator counts every unit of a kind at the model's mean size, so a segment of heavy layers (the 235B's Q6_K ends) passes with fewer bytes than it holds; the planner's footprint guards planned segments, but a hand-written plan could pass and run out of memory. Also drop the GPU doubling in cluster_hardening n_nodes, which looks like a workaround.
 
 </details>
 
@@ -957,7 +955,7 @@ Each track has its own page with its tree, node table and per-node details.
 
 - [engine - engine and builders](roadmap/tracks/engine.md): 24 nodes (14 done, 3 next, 6 parked, 1 abandoned)
 - [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (16 done, 2 next, 5 parked, 1 abandoned)
-- [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (20 done, 4 next, 4 blocked, 5 parked)
+- [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (22 done, 2 next, 4 blocked, 5 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
 - [serving - serving](roadmap/tracks/serving.md): 34 nodes (23 done, 3 next, 1 blocked, 7 parked)
 - [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 63 nodes (44 done, 4 next, 5 blocked, 9 parked, 1 abandoned)

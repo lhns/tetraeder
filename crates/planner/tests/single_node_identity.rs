@@ -84,6 +84,7 @@ fn model(name: &str, layers: u32, experts: u32) -> ModelDesc {
         mlp: size(60_000_000),
         expert: (experts > 0).then(|| size(50_000_000)),
         head: size(100_000_000),
+        layer_sizes: Vec::new(),
         kv_bytes_per_token_per_layer: 4096,
         activation_bytes_per_token: 8192,
     }

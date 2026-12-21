@@ -640,3 +640,115 @@ fn diff_and_migration_move_cold_experts_to_ram() {
     }
     assert_eq!(s, State::from(&eb));
 }
+
+/// `small-moe` with its stage 1 layer 3 experts `factor` times heavier than layer 2's. The
+/// per-kind sizes are the layer means, as `ModelLayout::to_model_desc` sets them.
+fn uneven_model(factor: u64, per_layer: bool) -> ModelDesc {
+    let mut m = model();
+    let plain = |s: &UnitSize| UnitSize {
+        roles: Vec::new(),
+        ..s.clone()
+    };
+    let (attn, mlp, base) = (
+        plain(&m.attn),
+        plain(&m.mlp),
+        plain(m.expert.as_ref().unwrap()),
+    );
+    let heavy = |l: u32| UnitSize {
+        params: base.params * if l == 3 { factor } else { 1 },
+        ..base.clone()
+    };
+    let mean = (0..m.layers).map(|l| heavy(l).params).sum::<u64>() / u64::from(m.layers);
+    m.attn = attn.clone();
+    m.mlp = mlp.clone();
+    m.expert = Some(UnitSize {
+        params: mean,
+        ..base.clone()
+    });
+    if per_layer {
+        m.layer_sizes = (0..m.layers)
+            .map(|l| LayerSizes {
+                attn: attn.clone(),
+                mlp: mlp.clone(),
+                expert: Some(heavy(l)),
+            })
+            .collect();
+    }
+    m
+}
+
+/// A segment of heavy layers that fits when every expert counts at the model mean but not at
+/// its own size is rejected (tree node `planner-validator-per-layer-sizes`).
+#[test]
+fn memory_counts_each_layer_at_its_own_size() {
+    let (p, hw) = (plan(), hw());
+    let check = |m: &ModelDesc, reserve: &BTreeMap<String, u64>| {
+        let ctx = Context {
+            hw: &hw,
+            model: m,
+            phase: Phase(2),
+            reserve,
+            hints: None,
+        };
+        validate(&p, &ctx)
+    };
+    let (mean, real) = (uneven_model(40, false), uneven_model(40, true));
+    let none = BTreeMap::new();
+    let at_mean = check(&mean, &none).unwrap().memory_per_device()["gpu1"];
+    let at_real = check(&real, &none).unwrap().memory_per_device()["gpu1"];
+    assert!(at_real > at_mean, "{at_real} against {at_mean}");
+    // gpu1 holds exactly the mean-sized bytes and nothing more
+    let cap = hw.device("gpu1").unwrap().capacity_bytes;
+    let reserve = BTreeMap::from([("gpu1".to_string(), cap - at_mean)]);
+    assert!(check(&mean, &reserve).is_ok(), "fits at the mean");
+    let found = check(&real, &reserve).unwrap_err();
+    assert!(
+        found
+            .iter()
+            .any(|i| matches!(i, Issue::MemoryExceeded { device, .. } if device == "gpu1")),
+        "{found:#?}"
+    );
+    // layers below the heavy one keep the plain size
+    assert_eq!(
+        real.size(UnitId::Expert(2, 0)),
+        Some(&real.layer_sizes[2].expert.clone().unwrap())
+    );
+    assert_ne!(
+        real.size(UnitId::Expert(3, 0)),
+        real.size(UnitId::Expert(2, 0))
+    );
+}
+
+/// The slot cache counts each layer's slots at that layer's own largest expert, not every layer at
+/// the stage's largest (stage 1 holds layers 2 and 3; layer 3 is heavy).
+#[test]
+fn slot_cache_counts_each_layer_at_its_own_size() {
+    let (p, hw) = (plan(), hw());
+    let none = BTreeMap::new();
+    let cache = |m: &ModelDesc| {
+        let ctx = Context {
+            hw: &hw,
+            model: m,
+            phase: Phase(2),
+            reserve: &none,
+            hints: None,
+        };
+        let key = BufferKey {
+            replica: 0,
+            stage: 1,
+            kind: BufferKind::SlotCache,
+            device: "gpu1".into(),
+        };
+        validate(&p, &ctx).unwrap().buffers[&key]
+    };
+    let real = uneven_model(40, true);
+    let q4k = |l: u32| {
+        real.size(UnitId::Expert(l, 0))
+            .unwrap()
+            .bytes_with(Format::Q4_K, &Default::default())
+    };
+    assert_ne!(q4k(2), q4k(3));
+    assert_eq!(cache(&real), 2 * (q4k(2) + q4k(3)));
+    // Uniform sizes keep slots x layers x expert.
+    assert_eq!(cache(&model()), 4 * Format::Q4_K.bytes(5_000_000));
+}
