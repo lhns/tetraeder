@@ -1,0 +1,326 @@
+[
+ {
+  "vram_policy": "freq",
+  "card": 24,
+  "kv": "F16",
+  "slots": [
+   18,
+   13,
+   0
+  ],
+  "32K": {
+   "slots": 13,
+   "sync": 39866112.0,
+   "disk": 216356544.0,
+   "sync_saving_short_vs_full": 0.21126394266890136,
+   "disk_saving": 0.21759282677393843
+  },
+  "128K": null,
+  "4K": {
+   "slots": 18,
+   "sync": 31443840.0,
+   "disk": 169278912.0
+  }
+ },
+ {
+  "vram_policy": "freq",
+  "card": 24,
+  "kv": "Q8_0",
+  "slots": [
+   18,
+   15,
+   0
+  ],
+  "32K": {
+   "slots": 15,
+   "sync": 35588160.0,
+   "disk": 195579072.0,
+   "sync_saving_short_vs_full": 0.11645221332038524,
+   "disk_saving": 0.13447328352186882
+  },
+  "128K": null,
+  "4K": {
+   "slots": 18,
+   "sync": 31443840.0,
+   "disk": 169278912.0
+  }
+ },
+ {
+  "vram_policy": "freq",
+  "card": 24,
+  "kv": "Q8_0/Q4_0",
+  "slots": [
+   18,
+   16,
+   9
+  ],
+  "32K": {
+   "slots": 16,
+   "sync": 33860160.0,
+   "disk": 186406272.0,
+   "sync_saving_short_vs_full": 0.07136174194097133,
+   "disk_saving": 0.09188188689273291
+  },
+  "128K": {
+   "slots": 9,
+   "sync": 47162880.0,
+   "disk": 261119232.0,
+   "sync_saving_short_vs_full": 0.33329262335124576,
+   "disk_saving": 0.35171794622925356
+  },
+  "4K": {
+   "slots": 18,
+   "sync": 31443840.0,
+   "disk": 169278912.0
+  }
+ },
+ {
+  "vram_policy": "freq",
+  "card": 48,
+  "kv": "F16",
+  "slots": [
+   42,
+   37,
+   19
+  ],
+  "32K": {
+   "slots": 37,
+   "sync": 6793344.0,
+   "disk": 39298752.0,
+   "sync_saving_short_vs_full": 0.34017296930642704,
+   "disk_saving": 0.26268192944142343
+  },
+  "128K": {
+   "slots": 19,
+   "sync": 29202624.0,
+   "disk": 158773248.0,
+   "sync_saving_short_vs_full": 0.8465058482415827,
+   "disk_saving": 0.8175027571395403
+  },
+  "4K": {
+   "slots": 42,
+   "sync": 4482432.0,
+   "disk": 28975680.0
+  }
+ },
+ {
+  "vram_policy": "freq",
+  "card": 48,
+  "kv": "Q8_0",
+  "slots": [
+   42,
+   39,
+   30
+  ],
+  "32K": {
+   "slots": 39,
+   "sync": 5444928.0,
+   "disk": 33264000.0,
+   "sync_saving_short_vs_full": 0.17676927959377975,
+   "disk_saving": 0.12891774891774888
+  },
+  "128K": {
+   "slots": 30,
+   "sync": 13287744.0,
+   "disk": 69667776.0,
+   "sync_saving_short_vs_full": 0.6626641813689367,
+   "disk_saving": 0.584087771080851
+  },
+  "4K": {
+   "slots": 42,
+   "sync": 4482432.0,
+   "disk": 28975680.0
+  }
+ },
+ {
+  "vram_policy": "freq",
+  "card": 48,
+  "kv": "Q8_0/Q4_0",
+  "slots": [
+   42,
+   40,
+   33
+  ],
+  "32K": {
+   "slots": 40,
+   "sync": 4919040.0,
+   "disk": 30773952.0,
+   "sync_saving_short_vs_full": 0.0887587822014052,
+   "disk_saving": 0.058434873752971295
+  },
+  "128K": {
+   "slots": 33,
+   "sync": 10013184.0,
+   "disk": 54104832.0,
+   "sync_saving_short_vs_full": 0.5523469857340083,
+   "disk_saving": 0.46445300855938343
+  },
+  "4K": {
+   "slots": 42,
+   "sync": 4482432.0,
+   "disk": 28975680.0
+  }
+ },
+ {
+  "vram_policy": "static",
+  "card": 24,
+  "kv": "F16",
+  "slots": [
+   18,
+   13,
+   0
+  ],
+  "32K": {
+   "slots": 13,
+   "sync": 39993984.0,
+   "disk": 218240640.0,
+   "sync_saving_short_vs_full": 0.22064118443413894,
+   "disk_saving": 0.22858877246694287
+  },
+  "128K": null,
+  "4K": {
+   "slots": 18,
+   "sync": 31169664.0,
+   "disk": 168353280.0
+  }
+ },
+ {
+  "vram_policy": "static",
+  "card": 24,
+  "kv": "Q8_0",
+  "slots": [
+   18,
+   15,
+   0
+  ],
+  "32K": {
+   "slots": 15,
+   "sync": 35945280.0,
+   "disk": 197717760.0,
+   "sync_saving_short_vs_full": 0.13285794407499396,
+   "disk_saving": 0.14851715900483597
+  },
+  "128K": null,
+  "4K": {
+   "slots": 18,
+   "sync": 31169664.0,
+   "disk": 168353280.0
+  }
+ },
+ {
+  "vram_policy": "static",
+  "card": 24,
+  "kv": "Q8_0/Q4_0",
+  "slots": [
+   18,
+   16,
+   9
+  ],
+  "32K": {
+   "slots": 16,
+   "sync": 34329024.0,
+   "disk": 187837632.0,
+   "sync_saving_short_vs_full": 0.09203174549908555,
+   "disk_saving": 0.10372975741091117
+  },
+  "128K": {
+   "slots": 9,
+   "sync": 48237696.0,
+   "disk": 264332736.0,
+   "sync_saving_short_vs_full": 0.35383182480357267,
+   "disk_saving": 0.3631009062759446
+  },
+  "4K": {
+   "slots": 18,
+   "sync": 31169664.0,
+   "disk": 168353280.0
+  }
+ },
+ {
+  "vram_policy": "static",
+  "card": 48,
+  "kv": "F16",
+  "slots": [
+   42,
+   37,
+   19
+  ],
+  "32K": {
+   "slots": 37,
+   "sync": 3652992.0,
+   "disk": 15340032.0,
+   "sync_saving_short_vs_full": 0.8429517502365185,
+   "disk_saving": 0.7884499849804746
+  },
+  "128K": {
+   "slots": 19,
+   "sync": 29409984.0,
+   "disk": 157631616.0,
+   "sync_saving_short_vs_full": 0.9804931549775749,
+   "disk_saving": 0.9794128609326698
+  },
+  "4K": {
+   "slots": 42,
+   "sync": 573696.0,
+   "disk": 3245184.0
+  }
+ },
+ {
+  "vram_policy": "static",
+  "card": 48,
+  "kv": "Q8_0",
+  "slots": [
+   42,
+   39,
+   30
+  ],
+  "32K": {
+   "slots": 39,
+   "sync": 1654272.0,
+   "disk": 8387136.0,
+   "sync_saving_short_vs_full": 0.6532033426183844,
+   "disk_saving": 0.6130760249982831
+  },
+  "128K": {
+   "slots": 30,
+   "sync": 11620224.0,
+   "disk": 56910528.0,
+   "sync_saving_short_vs_full": 0.9506295231486072,
+   "disk_saving": 0.9429774399562766
+  },
+  "4K": {
+   "slots": 42,
+   "sync": 573696.0,
+   "disk": 3245184.0
+  }
+ },
+ {
+  "vram_policy": "static",
+  "card": 48,
+  "kv": "Q8_0/Q4_0",
+  "slots": [
+   42,
+   40,
+   33
+  ],
+  "32K": {
+   "slots": 40,
+   "sync": 1236672.0,
+   "disk": 6091776.0,
+   "sync_saving_short_vs_full": 0.5360968793665579,
+   "disk_saving": 0.46728441754916794
+  },
+  "128K": {
+   "slots": 33,
+   "sync": 7491456.0,
+   "disk": 35888832.0,
+   "sync_saving_short_vs_full": 0.9234199600184531,
+   "disk_saving": 0.9095767730752564
+  },
+  "4K": {
+   "slots": 42,
+   "sync": 573696.0,
+   "disk": 3245184.0
+  }
+ }
+]

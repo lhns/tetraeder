@@ -91,9 +91,9 @@ Owner calls are the purple shape. A decided owner call is drawn in the overview 
 ## Ratings
 
 <!-- BEGIN GENERATED: ratings -->
-0 of 57 rated nodes are confirmed by the owner.
+0 of 58 rated nodes are confirmed by the owner.
 
-Not yet confirmed: `engine-libllama`, `engine-overflow-passes`, `engine-cpu-poll`, `memory-overlap-study`, `memory-tail-warm-replay`, `memory-pair-groups`, `memory-prefetch`, `memory-conversion`, `memory-io-service`, `memory-low-bit-kv`, `memory-ram-freq`, `memory-ram-pool`, `memory-adaptive-tier`, `planner-quality`, `planner-core`, `planner-exit`, `planner-detector`, `planner-cost-v2`, `planner-cost-v4`, `multi-decode-toggles`, `serving-speculative`, `serving-kv-layout`, `serving-c4-gap`, `serving-prefix-save`, `bench-phase2-exit`, `bench-m1-point1`, `bench-m1-point3`, `bench-phase3b-proxy`, `bench-d2a-rerun`, `bench-pin-ab`, `bench-phase4-exit`, `bench-ttft`, `bench-s2-step0`, `bench-s3f2`, `bench-v2-verdict`, `planner-cost-model-v5`, `bench-d2a-probe`, `bench-v4a-verdict`, `bench-v4b-verdict`, `bench-d2a-30b`, `bench-ab30b`, `serving-parity-harness`, `serving-parity-sampling`, `serving-parity-fields`, `serving-parity-endpoints`, `serving-parity-libllama`, `serving-parity-remaining`, `serving-parity-tool-template`, `bench-235b-stream-predict`, `bench-regression-gate`, `planner-costmodel-stream-terms`, `bench-235b-segment-confirm`, `bench-235b-segment-confirm-2`, `planner-ep-prefill-recheck`, `bench-phase6-exit-f`, `bench-phase6-exit-s`, `memory-replay-expected-uses`.
+Not yet confirmed: `engine-libllama`, `engine-overflow-passes`, `engine-cpu-poll`, `planner-kv-slot-prize`, `memory-overlap-study`, `memory-tail-warm-replay`, `memory-pair-groups`, `memory-prefetch`, `memory-conversion`, `memory-io-service`, `memory-low-bit-kv`, `memory-ram-freq`, `memory-ram-pool`, `memory-adaptive-tier`, `planner-quality`, `planner-core`, `planner-exit`, `planner-detector`, `planner-cost-v2`, `planner-cost-v4`, `multi-decode-toggles`, `serving-speculative`, `serving-kv-layout`, `serving-c4-gap`, `serving-prefix-save`, `bench-phase2-exit`, `bench-m1-point1`, `bench-m1-point3`, `bench-phase3b-proxy`, `bench-d2a-rerun`, `bench-pin-ab`, `bench-phase4-exit`, `bench-ttft`, `bench-s2-step0`, `bench-s3f2`, `bench-v2-verdict`, `planner-cost-model-v5`, `bench-d2a-probe`, `bench-v4a-verdict`, `bench-v4b-verdict`, `bench-d2a-30b`, `bench-ab30b`, `serving-parity-harness`, `serving-parity-sampling`, `serving-parity-fields`, `serving-parity-endpoints`, `serving-parity-libllama`, `serving-parity-remaining`, `serving-parity-tool-template`, `bench-235b-stream-predict`, `bench-regression-gate`, `planner-costmodel-stream-terms`, `bench-235b-segment-confirm`, `bench-235b-segment-confirm-2`, `planner-ep-prefill-recheck`, `bench-phase6-exit-f`, `bench-phase6-exit-s`, `memory-replay-expected-uses`.
 <!-- END GENERATED: ratings -->
 
 ## Overview
@@ -292,7 +292,6 @@ flowchart TB
 | KV cache partly in RAM | ○ next | Contexts too long for VRAM run with part of the KV in host memory, first through libllama's --no-kv-offload, then by putting chosen layers' KV and attention on the CPU in the own builders (ADR 0084, Proposed). |
 | Stream expert misses during prefill | ⏸ parked | During a long prefill, missed experts are read through the I/O service and computed as they land, instead of read synchronously on the main thread (ADR 0038 follow-up, amends 0054). |
 | Per-expert formats by tier | ⏸ parked | Expert slots carry their own weight format, so hot experts stay at high precision in VRAM and cold ones are smaller in RAM or on disk (m1-open item 10). |
-| KV against expert slots prize | ○ next | Offline, no box. For Qwen3-235B on a 24 GB and a 48 GB card, how many VRAM expert slots per layer the planner gives up to the shared KV pool at 4K, 32K and 128K pool rows, for each KV format (F16, Q8_0, Q8_0/Q4_0); then replay the saved routing trace at the full-reservation slot count against the short-context one. Threshold, written before the run: at least 10% fewer decode synchronous miss bytes at short context, else planner-elastic-kv is parked. Weighted by context-depth shares from the Claude Code request log if it gives them (only the shares are committed). |
 | KV takes slots as context grows | ⛔ blocked | A static, validated plan with a band table (KV rows in use to VRAM slots per layer), every band checked by the validator (rule 5); slots go to KV as rows grow and return only when no sequence is live; each band priced by the cost model against a lower-bit KV format, with no fixed order between fewer slots and fewer bits (plan feature 3). |
 | Calibrate the machine on first run | ⏸ parked | Measure the machine once at install (bandwidths, PCIe share, CPU lanes, read chunk, as Mantiq and Magnitude do) and feed the cost model, next to what crates/profiler and cluster profile already measure. |
 | Planner, cost model and search | ✔ done · very-successful | Phase 3a: the planner enumerates candidate placements, prices each with a cost model calibrated on the machine, and explains, diffs and answers what-if questions. |
@@ -316,6 +315,7 @@ flowchart TB
 | Reshard while serving | ⛔ blocked | Change the parallel layout under load: a plan diff compiles to a migration plan of ordered moves, drained first and finished with a two-phase commit (plan feature 38). |
 | Prefill and decode on different hardware | ⛔ blocked | Prompts are processed on one device or machine and decoding runs on another; the KV cache moves once per request (plan feature 13). |
 | Split long contexts across GPUs | ⏸ parked | One long sequence's attention is split across GPUs and the partial results merged (context parallel, plan feature 10). |
+| Metric of KV rows in use | ○ next | Record the Chunked KV pool high-water rows per request as a histogram metric with a dashboard panel (rule 6), shipped on its own before elastic KV, so the depth distribution of real use can be read from /metrics. |
 | Continuous batching over sequences | ✔ done · unrated | Phase 4: the scheduler admits and retires requests every step and decodes several sequences in one batched step, on libllama and the own builders. |
 | Sampler parity with llama-server | ✔ done · successful | The sampler runs llama-server's chain in its order with its defaults (min-p 0.05, penalties, dry, xtc, typical-p, logit bias, random seed), so the same settings sample the same way (ADR 0083, group A). |
 | Match llama-server's parser grammar | ○ next | Close the seven strict gap cases on the qwen3-tools fixture; forced and named tool_choice on a thinking template (llama-server allows reasoning and text before the call, our mask starts the call at once), response_format with tools or thinking, reasoning_format none, reasoning_budget_tokens and the control route's 400 without an id. |
@@ -394,7 +394,7 @@ flowchart TB
 **ci**
 
 - `bench-baseline-pin-refresh`: Move the baseline pin forward
-- `planner-kv-slot-prize`: KV against expert slots prize
+- `serving-kv-highwater-metric`: Metric of KV rows in use
 - `memory-prefetch-depth-replay`: Prefetch depth 1 against 2
 - `memory-gpu-group-probe`: Time the GPU expert group
 - `engine-fp8-kv-fa`: FP8 KV in flash attention
@@ -457,7 +457,7 @@ Generated on 2026-12-21.
 ## Done, by month
 
 <!-- BEGIN GENERATED: done-by-month -->
-<details><summary><b>Dec 2026</b>: 5 done</summary>
+<details><summary><b>Dec 2026</b>: 6 done</summary>
 
 - `cluster-case-s-scout-keep`: Scout box kept as box a (✔ done · unrated). After host 43425 left the market for about three hours once its scout box was destroyed, a passed scout box may become box a of a pair, only when a finder read at once lists a plannable pair with a pass-list machine and the partner create rents in one call (advisor, delegated by the owner 2026-12-01); no verdict was measured.
 - `cluster-fetch-check-early-stop`: Fetch check after early stop (✔ fixed). Attempt m ended at the bulk screen and its fetch was verified by hand (advisor, delegated by the owner 2026-11-30); the check should accept the gates and link files when no setup ran, or the driver should write session.json at the gates.
@@ -469,6 +469,7 @@ Generated on 2026-12-21.
   - InferSSD study notes (2026-11-19)
   - NanoQuant sub-1-bit quantization parked for Phase 9 (2026-11-19)
   - External reads notes (Speedy, Kinetic, Basalt, QuixiInfer) (2026-11-20)
+- `planner-kv-slot-prize`: KV against expert slots prize (✔ done · successful). Elastic KV is worth designing, mainly for 128K pools in F16 or Q8_0, while at 32K the cheaper Q8_0/Q4_0 format already returns most slots.
 
 </details>
 
@@ -953,9 +954,9 @@ Each track has its own page with its tree, node table and per-node details.
 
 - [engine - engine and builders](roadmap/tracks/engine.md): 24 nodes (14 done, 2 next, 1 blocked, 6 parked, 1 abandoned)
 - [memory - memory and streaming](roadmap/tracks/memory.md): 24 nodes (15 done, 3 next, 5 parked, 1 abandoned)
-- [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (19 done, 5 next, 4 blocked, 5 parked)
+- [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (20 done, 4 next, 4 blocked, 5 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
-- [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 2 next, 1 blocked, 7 parked)
+- [serving - serving](roadmap/tracks/serving.md): 34 nodes (23 done, 3 next, 1 blocked, 7 parked)
 - [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 63 nodes (43 done, 3 next, 7 blocked, 9 parked, 1 abandoned)
 - [ops - operations](roadmap/tracks/ops.md): 18 nodes (14 done, 2 next, 2 parked)
 - [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (38 done, 3 next, 1 blocked, 5 parked)

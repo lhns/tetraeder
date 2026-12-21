@@ -101,3 +101,4 @@ An ADR holds what was chosen: the decision, its reasons in words, and the number
 | [0093](0093-parity-remaining-gaps.md) | Accepted | The remaining llama-server parity gaps: input_tokens, GET /slots, prompt arrays, continuation, response_format grammar |
 | [0095](0095-direction-after-landscape-20261221.md) | Accepted | Direction after the 2026-12-21 landscape read: placement and larger than RAM, Case S parked, baseline pin before engine pin, prefill-tail warm-up |
 | [0096](0096-engine-pin-refresh-scope.md) | Proposed | Engine pin refresh to b13489: three patches upstream, 0002 guarded, the API port close to zero, goldens and two parity boxes |
+| [0097](0097-elastic-kv-bands.md) | Proposed | Elastic KV: a validated band table of KV rows to VRAM slots, switched by per-layer rebind; gated on a CUDA allocation test, the switch transient in replay and the depth distribution |
