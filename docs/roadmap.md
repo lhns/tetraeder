@@ -273,7 +273,8 @@ flowchart TB
 | Engine core on libllama | ✔ done · successful | Phase 1: Rust drives llama.cpp's library (libllama) for dense models; the exit test asks for prompt and generation speed within 5% of llama.cpp. |
 | Own Qwen3 MoE graph builder | ✔ done · unrated | Tetraeder builds the compute graph of the Qwen3 mixture-of-experts (MoE) model itself in Rust, one segment per MoE layer, so it can place and stream experts on its own. |
 | CPU polling set from quota | ✔ done · very-successful | Rented boxes limit CPU time by a container quota; busy-polling worker threads burned that quota and got throttled. Turning polling off under a quota removed the throttling and sped up decode. |
-| Refresh the llama.cpp engine pin | ⛔ blocked | Move the engine pin (vendor/PIN commit) to a b tag at or after #34318 and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline. |
+| FP8 KV in flash attention | ○ next | Add f8_e4m3-f8_e4m3 to the flash-attention KV formats the build compiles, with a parity test, so FP8 KV is a fourth format for --kv auto and the KV prize; independent of the engine rebase. |
+| Refresh the llama.cpp engine pin | ⛔ blocked | Move the engine pin (vendor/PIN commit) to b13489, the baseline tag: drop patches 0001, 0003 and 0004 (upstream as #34492, #32378, #33618), guard 0002 for BF16 output (#33024), keep 0005 and 0006, re-record the greedy goldens on both OSes, and run GPU parity on two boxes (one GPU on an AVX-512 host, two GPUs); never during a judged session. |
 | Builders on HIP, Vulkan and Metal | ⏸ parked | The own graph builders run on AMD (HIP), Vulkan and Apple (Metal) GPUs, with parity tests per backend; this is also when mixed GPU vendors in one setup arrive (plan features 14 and Phase 8). |
 | Own GLM graph builder | ⏸ parked | An own graph builder for the GLM model family, with parity against libllama (plan.md, Phase 8). |
 | Own DeepSeek graph builder | ⏸ parked | An own graph builder for DeepSeek-style MoE models, with a KV cache shaped for their compressed attention (MLA, multi-head latent attention) (plan.md, Phase 8). |
@@ -326,7 +327,7 @@ flowchart TB
 | Owner decides on more drafter kinds | ⛔ blocked | From the rerun, the owner decides whether more drafter kinds (MTP heads, a low-bit copy) are worth building, and whether ADR 0043 is Accepted. |
 | Drafts from built-in MTP heads | ⏸ parked | Models that ship extra prediction layers (MTP, multi-token prediction) draft their own next tokens for speculative decoding (plan feature 27). |
 | Low-bit copy drafts for itself | ⏸ parked | A low-bit copy of the same model drafts tokens and the full model checks them, so output is unchanged at a speed between the two (plan feature 52). |
-| MTP drafts through libllama | ⛔ blocked | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). |
+| MTP drafts through libllama | ○ next | Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23). |
 | Admit longest prefix hit first | ⏸ parked | When several requests wait, admit first the one with the longest cached prefix (idea from QuixiInfer). |
 | Move the baseline pin forward | ○ next | Move only baseline_commit to a b tag at or after #34318 (an image rebuild, no patch-queue rebase), keep the b12426 build as the anchor arm, and add the --moe-cache-fit and hand-tuned arms to the beyond-RAM pairing spec. |
 | Re-pin Colibri to v2.4 | ⛔ blocked | Move the Colibri baseline from v2.1.0 to v2.4.0 after checking it still runs the Qwen3-235B GGUF and that the bump needs no image rebuild; it rides the 235B session only if the stage budget fits. |
@@ -364,6 +365,7 @@ flowchart TB
 | Box checks for open design records | ⏸ parked | One later box session with the measurements Proposed design records still wait for, so they can be accepted or closed. |
 | Phase 6 exit Case S, rerun | ⏸ parked | The judged Case S on a pair the finder lists (3090 plus A40 or two 3090s), under ADR 0091 and the rule log: at most two attempts that reach the download, boxes up to 4 h each (user one-off, 2026-11-26). |
 | Script the engine version watch | ○ next | A script of gh api tag and release reads for the engines in the README table, so the Upstream column and docs/notes/external-reads.md stay current. |
+| Weekly rebase job keeps failing | ⚠ open | Find why the weekly rebase of the patch queue onto llama.cpp head fails and fix it, so pin drift is visible every week instead of at a refresh. |
 | Windows and Linux packages, container | ⏸ parked | Installable packages for Windows and Linux, and a container image (plan feature 37, Phase 9 half). |
 | Profiling mode with CUPTI | ⏸ parked | A profiling mode that records per-kernel GPU timings from outside the engine with CUPTI (NVIDIA) or rocprof (AMD), on top of the step timing and calibration runs that exist (plan feature 43). |
 | Transport between machines | ✔ done · unrated | Phase 6 step 1 (ADR 0091), one transport trait with a TLS implementation (mutual authentication against trust anchors) and an in-process one with injected faults; the worker protocol runs over it unchanged (plan feature 16). |
@@ -388,6 +390,7 @@ flowchart TB
 - `serving-parity-grammar`: Match llama-server's parser grammar
 - `memory-kv-host`: KV cache partly in RAM
 - `planner-ep-split`: Expert-parallel split on two GPUs
+- `serving-mtp-libllama`: MTP drafts through libllama
 
 **ci**
 
@@ -395,6 +398,8 @@ flowchart TB
 - `planner-kv-slot-prize`: KV against expert slots prize
 - `memory-prefetch-depth-replay`: Prefetch depth 1 against 2
 - `memory-tail-warm-replay`: Prefill-tail cache warm-up replay
+- `engine-fp8-kv-fa`: FP8 KV in flash attention
+- `ops-rebase-weekly-failing`: Weekly rebase job keeps failing
 - `planner-validator-per-layer-sizes`: Validator sizes units per layer
 - `planner-footprint-validator-gap`: Planner footprint against the validator
 - `engine-dense-amx`: Dense builder speed on AMX CPUs
@@ -946,12 +951,12 @@ Generated on 2026-12-21.
 <!-- BEGIN GENERATED: tracks -->
 Each track has its own page with its tree, node table and per-node details.
 
-- [engine - engine and builders](roadmap/tracks/engine.md): 23 nodes (14 done, 1 next, 1 blocked, 6 parked, 1 abandoned)
+- [engine - engine and builders](roadmap/tracks/engine.md): 24 nodes (14 done, 2 next, 1 blocked, 6 parked, 1 abandoned)
 - [memory - memory and streaming](roadmap/tracks/memory.md): 23 nodes (13 done, 4 next, 5 parked, 1 abandoned)
 - [planner - planner and cost model](roadmap/tracks/planner.md): 33 nodes (19 done, 5 next, 4 blocked, 5 parked)
 - [multi - multi-GPU executor](roadmap/tracks/multi.md): 11 nodes (8 done, 2 blocked, 1 parked)
-- [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 1 next, 2 blocked, 7 parked)
+- [serving - serving](roadmap/tracks/serving.md): 33 nodes (23 done, 2 next, 1 blocked, 7 parked)
 - [bench - benchmarks and verdicts](roadmap/tracks/bench.md): 63 nodes (43 done, 3 next, 7 blocked, 9 parked, 1 abandoned)
-- [ops - operations](roadmap/tracks/ops.md): 17 nodes (14 done, 1 next, 2 parked)
+- [ops - operations](roadmap/tracks/ops.md): 18 nodes (14 done, 2 next, 2 parked)
 - [cluster - multi-node cluster](roadmap/tracks/cluster.md): 47 nodes (38 done, 3 next, 1 blocked, 5 parked)
 <!-- END GENERATED: tracks -->

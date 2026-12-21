@@ -814,6 +814,48 @@ nodes:
   folded: []
   overview: false
   plain: 'Add a policy to the replay that seeds the expert cache from the prefill tail (most recently selected first) and run it on the saved Qwen3-235B routing trace at 26 VRAM slots; threshold, stated in an ADR 0050 addendum before the run: at least 10% fewer first-window synchronous miss bytes than the best existing policy, else no engine change.'
+- id: engine-fp8-kv-fa
+  title: FP8 KV in flash attention
+  track: engine
+  kind: feature
+  state: next
+  outcome: unrated
+  evidence:
+  - crates/ggml-sys/build.rs
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: 'the CUDA FP8 E4M3 KV kernels are at the pin, but GGML_CUDA_FA_QUANTS in build.rs lists only q4_0, q8_0, f16, bf16 and q8_0-q4_0'
+  depends_on:
+  - memory-kv-auto
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Add f8_e4m3-f8_e4m3 to the flash-attention KV formats the build compiles, with a parity test, so FP8 KV is a fourth format for --kv auto and the KV prize; independent of the engine rebase.'
+  notes: 'ADR 0095 correction 2026-12-21 (advisor, delegated by the owner). Small.'
+- id: ops-rebase-weekly-failing
+  title: Weekly rebase job keeps failing
+  track: ops
+  kind: defect
+  state: next
+  outcome: unrated
+  evidence:
+  - .github/workflows/rebase-weekly.yml
+  - docs/adr/0095-direction-after-landscape-20261221.md
+  verdict_quote: ''
+  headline: 'rebase-weekly.yml failed on 2026-11-16, 11-23, 11-30, 12-07 and 12-14'
+  depends_on:
+  - engine-pin-b12426
+  replaced_by: []
+  lane: ci
+  start: ''
+  end: ''
+  folded: []
+  overview: false
+  plain: 'Find why the weekly rebase of the patch queue onto llama.cpp head fails and fix it, so pin drift is visible every week instead of at a refresh.'
+  notes: 'ADR 0095 correction 2026-12-21 (advisor, delegated by the owner).'
 - id: engine-pin-refresh
   title: Refresh the llama.cpp engine pin
   track: engine
@@ -824,18 +866,20 @@ nodes:
   - docs/notes/external-reads.md
   - vendor/PIN
   - docs/adr/0095-direction-after-landscape-20261221.md
+  - docs/adr/0096-engine-pin-refresh-scope.md
   verdict_quote: ''
-  headline: 'the engine pin b12426 is 1133 commits behind b13559 (ggml 1.3.0): drafting and the reworked MoE cache are upstream, and 35 deprecated functions and the old llama_batch are gone'
+  headline: 'three of six patches are upstream at b13489, 0002 needs a guard, none of the 316 API names we use changed; the cost is the patch queue, re-recorded goldens and two parity boxes'
   depends_on:
-  - bench-moe-cache-fit-pair
+  - bench-baseline-pin-refresh
   replaced_by: []
   lane: ci
   start: ''
   end: ''
   folded: []
   overview: false
-  plain: 'Move the engine pin (vendor/PIN commit) to a b tag at or after #34318 and ik_llama.cpp to a current commit, rebase the patch queue (ADR per changed patch), port the C API changes (llama_batch_ext), and re-run the parity suite; never during a judged session, since it moves every baseline.'
-  notes: 'From the 2026-12-21 read. ADR 0095 (advisor, delegated by the owner 2026-12-21): scoped read-only first (each of the six patches against the target, the ggml-sys API breaks), built only after bench-moe-cache-fit-pair decides what it is for; never during a judged session.'
+  plain: 'Move the engine pin (vendor/PIN commit) to b13489, the baseline tag: drop patches 0001, 0003 and 0004 (upstream as #34492, #32378, #33618), guard 0002 for BF16 output (#33024), keep 0005 and 0006, re-record the greedy goldens on both OSes, and run GPU parity on two boxes (one GPU on an AVX-512 host, two GPUs); never during a judged session.'
+  notes: 'ADR 0095 correction and ADR 0096 (advisor, delegated by the owner 2026-12-21): the CI part starts when lane l2 is free after the replay chain, branched from main after the baseline merge, and stays unmerged until the re-measure session ends.'
+
 - id: bench-moe-cache-fit-pair
   title: Pair against llama.cpp moe-cache-fit
   track: bench
@@ -856,7 +900,7 @@ nodes:
   folded: []
   overview: false
   plain: 'Re-measure the beyond-RAM decode pairing (Qwen3-235B-A22B, same hosts class) against llama.cpp at the new pin with --moe-cache-fit, and the planner pick against it on one box; the result says whether the larger-than-RAM and automatic-placement claims still hold.'
-  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step (read wait, CPU expert compute, GPU expert compute, dense) from the tetraeder.moe.layer.duration parts of ADR 0054, which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual.'
+  notes: 'Bar set before any box (ADR 0095): the worst pair at or above 1.0 beyond the noise band and the beyond-RAM claim stands; below it, ADR 0095 is reopened. Arms: the own builder, new llama.cpp with --moe-cache-fit, new llama.cpp hand-tuned, the b12426 cache as an anchor. Run the new baseline with --moe-cache-fit on a small model before paying for the 142 GB download; the same box checks the busy pattern (cluster-busy-pattern-phase6) and logs the time shares of one beyond-RAM decode step (read wait, CPU expert compute, GPU expert compute, dense) from the tetraeder.moe.layer.duration parts of ADR 0054, which decide whether a format-keyed kernel patch could move the bar (ADR 0095 addendum 2026-12-21). The planner-against-manual verdict is bench-planner-vs-manual. A loss is confounded by ggml backend kernels the engine rebase would bring (llama-moe-cache.cpp changes reach libllama only), so a reopen of ADR 0095 starts with one rerun on the rebased engine.'
 
 - id: engine-pin-b12426
   title: Move to llama.cpp b12426
@@ -4293,13 +4337,12 @@ nodes:
   title: MTP drafts through libllama
   track: serving
   kind: feature
-  state: blocked
+  state: next
   outcome: unrated
   evidence: []
   verdict_quote: ''
   headline: ''
   depends_on:
-  - engine-pin-refresh
   - bench-strata-q36
   replaced_by: []
   lane: local
@@ -4308,7 +4351,7 @@ nodes:
   folded: []
   overview: false
   plain: Qwen3.6 ships an MTP block and libllama at the pin can run it (LLAMA_CONTEXT_TYPE_MTP, draft-mtp in common/speculative.cpp); drafting with it on the libllama engine tests Strata's 1.5x single-request lead without a new builder (owner 2026-11-23).
-  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Since early December 2026 llama.cpp mainline has MTP for qwen35 (#29143) and Qwen4 (#33702) and DFlash2 for Qwen4 (#33695), with draft buffers shared with the target (#34202), so after engine-pin-refresh this is mostly wiring (docs/notes/external-reads.md, 2026-12-21). Its judged pairing is also the Strata comparison: re-pin Strata (0.2.20 to 0.2.36 or later) there, not on a box of its own (ADR 0095 addendum 2026-12-21).'
+  notes: 'Design question: speculative rollback on recurrent state (serving-recurrent-reuse showed seq_rm cannot cut). Judged by a paired run against llama-server with and without its own MTP drafts. Corrected 2026-12-21 (ADR 0095 correction, ADR 0096): the MTP and DFlash C API is already at the pin, but the draft loop is common/speculative.cpp, which our build leaves out, so this needs a draft loop of our own (a Rust port or a C shim; check the common route of shim/schema.cpp first); only Qwen4 MTP needs engine-pin-refresh. Starts after the re-measure. Its judged pairing is also the Strata comparison: re-pin Strata (0.2.20 to 0.2.36 or later) there, not on a box of its own (ADR 0095 addendum 2026-12-21).'
 - id: ops-review-group-d
   title: Review group D and the fixes
   track: ops
