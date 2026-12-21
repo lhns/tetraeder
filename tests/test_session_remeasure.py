@@ -19,9 +19,9 @@ def remeasure_stages() -> list[str]:
 
 def test_order_puts_the_anchor_tail_last() -> None:
     s = remeasure_stages()
-    assert s[:6] == ["moe-tune", "main-prefetch", "llamacpp-cache-fit", "llamacpp-cache", "main-repeat", "llamacpp-cache-fit-repeat"]
+    assert s[:7] == ["disk-curve", "moe-tune", "main-prefetch", "llamacpp-cache-fit", "llamacpp-cache", "main-repeat", "llamacpp-cache-fit-repeat"]
     assert s[-3:] == ["llamacpp-cache-anchor", "llamacpp-cache-anchor-repeat", "main-prefetch-gpugroup"]
-    assert len(s) == len(set(s)) == 10
+    assert len(s) == len(set(s)) == 11
 
 
 def test_names_are_known() -> None:

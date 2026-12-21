@@ -20,7 +20,8 @@
 //! `TETRAEDER_ELASTIC_JSON` when set. Knobs (env, GPU test): `TETRAEDER_ELASTIC_LAYERS` (94),
 //! `_SLOTS_A` (18), `_SLOTS_B` (13), `_ROWS_A` (4096), `_ROWS_B` (32768), `_HEADROOM_MIB` (1024,
 //! free memory kept above the largest switch peak), `_SWITCHES` (50 up and 50 down), `_TOL_MIB`
-//! (2, the allowed drift of the free memory after a full cycle).
+//! (2, the allowed drift of the free memory after a full cycle), `_TOL_END_MIB` (64, the allowed
+//! loss between the empty card and the end).
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -53,6 +54,8 @@ struct Cfg {
     headroom: u64,
     switches: usize,
     tol: u64,
+    /// Allowed loss of free memory between the empty card and the end.
+    tol_end: u64,
     /// Size of one ballast buffer.
     ballast_chunk: u64,
 }
@@ -123,7 +126,8 @@ impl Mem for CountedMem {
 
 /// Tensors of one context in one backend buffer, with the buffer's bytes counted while alive.
 struct Held {
-    ctx: Rc<Context>,
+    /// Owns the buffer: dropping the last share frees it.
+    _ctx: Rc<Context>,
     tensors: Vec<OwnedTensor>,
     /// Prefix view with `view_n` rows of each tensor, when the tensor has more.
     views: Vec<Option<OwnedTensor>>,
@@ -166,7 +170,7 @@ fn alloc_group(
     let bytes = ctx.alloc_tensors(backend).map_err(|e| e.to_string())? as u64;
     live.set(live.get() + bytes);
     Ok(Held {
-        ctx,
+        _ctx: ctx,
         tensors,
         views,
         n,
@@ -283,6 +287,7 @@ struct Report {
     switch_ms_max: f64,
     switch_ms_mean: f64,
     free_end: u64,
+    error: Option<String>,
 }
 
 impl Report {
@@ -291,7 +296,7 @@ impl Report {
             "{{\"layers\":{},\"band_a_bytes\":{},\"band_b_bytes\":{},\"peak_up_bytes\":{},\"peak_down_bytes\":{},\
              \"free_empty_bytes\":{},\"free_a_bytes\":{},\"ballast_bytes\":{},\"min_free_seen_bytes\":{},\
              \"max_drift_bytes\":{},\"switches\":{},\"switch_ms_max\":{:.1},\"switch_ms_mean\":{:.1},\
-             \"free_end_bytes\":{}}}",
+             \"free_end_bytes\":{},\"ok\":{},\"error\":{:?}}}",
             self.layers,
             self.band_a_bytes,
             self.band_b_bytes,
@@ -306,6 +311,8 @@ impl Report {
             self.switch_ms_max,
             self.switch_ms_mean,
             self.free_end,
+            self.error.is_none(),
+            self.error,
         )
     }
 }
@@ -357,16 +364,24 @@ fn switch(
     Ok(())
 }
 
-fn run(cfg: &Cfg, backend: &Backend, mem: &dyn Mem, live: &Rc<Cell<u64>>) -> Result<Report, String> {
+/// The whole check. `r` is filled as far as the run gets, so a failure still leaves its numbers.
+fn run(
+    cfg: &Cfg,
+    backend: &Backend,
+    mem: &dyn Mem,
+    live: &Rc<Cell<u64>>,
+    r: &mut Report,
+) -> Result<(), String> {
     let sz = Sizes {
         slots: (cfg.a.0, cfg.b.0),
         rows: (cfg.a.1, cfg.b.1),
     };
-    let mut r = Report {
+    *r = Report {
         layers: cfg.layers,
         band_a_bytes: cfg.band_bytes(cfg.a),
         band_b_bytes: cfg.band_bytes(cfg.b),
         free_empty: mem.free(),
+        min_free_seen: u64::MAX,
         ..Report::default()
     };
     let (up, up_net) = switch_peak(cfg, cfg.a, cfg.b);
@@ -380,15 +395,21 @@ fn run(cfg: &Cfg, backend: &Backend, mem: &dyn Mem, live: &Rc<Cell<u64>>) -> Res
     for li in 0..cfg.layers {
         let slots = alloc_kind(cfg, backend, live, &sz, Kind::Slots, cfg.a.0)?;
         let kv = alloc_kind(cfg, backend, live, &sz, Kind::Kv, cfg.a.1)?;
-        stamp(&slots, li, Kind::Slots, kept_bytes(&slots, &sz, Kind::Slots))?;
+        stamp(
+            &slots,
+            li,
+            Kind::Slots,
+            kept_bytes(&slots, &sz, Kind::Slots),
+        )?;
         stamp(&kv, li, Kind::Kv, kept_bytes(&kv, &sz, Kind::Kv))?;
         layers.push(Layer { slots, kv });
     }
 
     // fill the card: free at the start of the up switch must exceed its peak by the headroom, and
-    // free at the start of the down switch (band B, which differs from A by the net change)
-    // its peak by the headroom
-    let need_a = (up as i64 + cfg.headroom as i64).max(down as i64 + cfg.headroom as i64 - up_net);
+    // so must free at the start of the down switch, which is free in band A less the net growth
+    // `up_net` (negative when band B is the smaller one)
+    let h = cfg.headroom as i64;
+    let need_a = (up as i64 + h).max(down as i64 + h + up_net);
     let free_a0 = mem.free();
     if (free_a0 as i64) < need_a {
         return Err(format!(
@@ -412,17 +433,43 @@ fn run(cfg: &Cfg, backend: &Backend, mem: &dyn Mem, live: &Rc<Cell<u64>>) -> Res
 
     // one warm-up cycle so that the driver's own allocations (streams, events) are done, then
     // the start value
-    let mut min_free = u64::MAX;
     let mut times = Vec::new();
-    switch(cfg, backend, mem, live, &sz, &mut layers, cfg.b, &mut min_free)?;
-    switch(cfg, backend, mem, live, &sz, &mut layers, cfg.a, &mut min_free)?;
+    switch(
+        cfg,
+        backend,
+        mem,
+        live,
+        &sz,
+        &mut layers,
+        cfg.b,
+        &mut r.min_free_seen,
+    )?;
+    switch(
+        cfg,
+        backend,
+        mem,
+        live,
+        &sz,
+        &mut layers,
+        cfg.a,
+        &mut r.min_free_seen,
+    )?;
     r.free_a = mem.free();
 
     for cycle in 0..cfg.switches {
         for (to, name) in [(cfg.b, "up"), (cfg.a, "down")] {
             let t0 = Instant::now();
-            switch(cfg, backend, mem, live, &sz, &mut layers, to, &mut min_free)
-                .map_err(|e| format!("cycle {cycle} {name}: {e}"))?;
+            switch(
+                cfg,
+                backend,
+                mem,
+                live,
+                &sz,
+                &mut layers,
+                to,
+                &mut r.min_free_seen,
+            )
+            .map_err(|e| format!("cycle {cycle} {name}: {e}"))?;
             times.push(t0.elapsed().as_secs_f64() * 1e3);
             let (slots, rows) = to;
             for (li, l) in layers.iter().enumerate() {
@@ -430,8 +477,13 @@ fn run(cfg: &Cfg, backend: &Backend, mem: &dyn Mem, live: &Rc<Cell<u64>>) -> Res
                     return Err(format!("layer {li} not in the target band after {name}"));
                 }
                 // the kept prefix, as stamped in band A: the smaller of the two row counts
-                verify(&l.slots, li, Kind::Slots, kept_bytes(&l.slots, &sz, Kind::Slots))
-                    .map_err(|e| format!("cycle {cycle} {name}: {e}"))?;
+                verify(
+                    &l.slots,
+                    li,
+                    Kind::Slots,
+                    kept_bytes(&l.slots, &sz, Kind::Slots),
+                )
+                .map_err(|e| format!("cycle {cycle} {name}: {e}"))?;
                 verify(&l.kv, li, Kind::Kv, kept_bytes(&l.kv, &sz, Kind::Kv))
                     .map_err(|e| format!("cycle {cycle} {name}: {e}"))?;
             }
@@ -451,19 +503,20 @@ fn run(cfg: &Cfg, backend: &Backend, mem: &dyn Mem, live: &Rc<Cell<u64>>) -> Res
     r.switches = times.len();
     r.switch_ms_max = times.iter().copied().fold(0.0, f64::max);
     r.switch_ms_mean = times.iter().sum::<f64>() / times.len().max(1) as f64;
-    r.min_free_seen = min_free;
 
     // everything freed: back to the empty card
     drop(layers);
     drop(ballast_ctx);
     r.free_end = mem.free();
-    if r.free_end.abs_diff(r.free_empty) > cfg.tol {
+    // a leak would be a buffer per switch; the empty card was read before the driver's own
+    // allocations (streams, events), so only less free memory than at the start counts
+    if r.free_empty.saturating_sub(r.free_end) > cfg.tol_end {
         return Err(format!(
             "after freeing everything: free {} B, empty card {} B (tolerance {} B)",
-            r.free_end, r.free_empty, cfg.tol
+            r.free_end, r.free_empty, cfg.tol_end
         ));
     }
-    Ok(r)
+    Ok(())
 }
 
 /// Bytes of a tensor's prefix that every band keeps (the markers sit inside it).
@@ -494,6 +547,7 @@ fn gpu_cfg() -> Cfg {
         headroom: e("HEADROOM_MIB", 1024) * MIB,
         switches: e("SWITCHES", 50) as usize,
         tol: e("TOL_MIB", 2) * MIB,
+        tol_end: e("TOL_END_MIB", 64) * MIB,
         ballast_chunk: 256 * MIB,
     }
 }
@@ -518,7 +572,10 @@ fn cpu_constants_match_the_235b_layout() {
     assert!(text.contains(&format!("\"expert_bytes\": {LAYER_EXPERT_BYTES}")));
     assert!(text.contains("\"n_expert\": 128") && text.contains("\"n_head_kv\": 4"));
     assert!(text.contains("\"head_dim\": 128") && text.contains("\"n_layer\": 94"));
-    assert_eq!(SLOT_TENSOR_BYTES_235B * 3 * EXPERTS_235B, LAYER_EXPERT_BYTES);
+    assert_eq!(
+        SLOT_TENSOR_BYTES_235B * 3 * EXPERTS_235B,
+        LAYER_EXPERT_BYTES
+    );
     assert_eq!(KV_ROW_ELEMS_235B, 4 * 128);
 }
 
@@ -538,7 +595,7 @@ fn cpu_switch_peak_at_235b_sizes() {
     assert!(up as i64 >= cfg.kv_bytes(32768) as i64);
     assert!(down > 0);
     // the peak is far below the layer's two buffers in every layer at once
-    assert!((up as u64) < cfg.band_bytes(cfg.b) / 4, "peak {up}");
+    assert!(up < cfg.band_bytes(cfg.b) / 4, "peak {up}");
 }
 
 /// hardware: cpu. The whole sequence at toy sizes on the CPU backend: views, device-to-device
@@ -556,20 +613,57 @@ fn cpu_rebind_sequence_toy_sizes() {
         headroom: MIB / 4,
         switches: 6,
         tol: 0,
+        tol_end: 0,
         ballast_chunk: MIB,
     };
     let mem = CountedMem {
         cap: 16 * MIB,
         live: Rc::clone(&live),
     };
-    let r = run(&cfg, &cpu, &mem, &live).unwrap();
+    let mut r = Report::default();
+    run(&cfg, &cpu, &mem, &live, &mut r).unwrap();
     assert_eq!(r.switches, 12);
     assert_eq!(r.max_drift, 0);
     assert_eq!(r.free_end, r.free_empty);
     assert!(r.ballast > 0);
     // the fill left about the headroom above the peak (a ballast chunk may overshoot it)
     assert!(
-        r.min_free_seen >= cfg.headroom / 2,
+        (cfg.headroom..cfg.headroom + 2 * MIB).contains(&r.min_free_seen),
+        "min free {} B",
+        r.min_free_seen
+    );
+    assert_eq!(live.get(), 0);
+}
+
+/// hardware: cpu. Band B smaller than band A (the "up" switch frees memory, the "down" switch
+/// needs the room): the fill must still leave the headroom above the larger of the two peaks.
+#[test]
+fn cpu_rebind_sequence_smaller_band_b() {
+    let cpu = Backend::cpu(2).unwrap();
+    let live = Rc::new(Cell::new(0u64));
+    let cfg = Cfg {
+        layers: 5,
+        slot_tensor_bytes: 4096,
+        kv_row_elems: 64,
+        a: (4, 256),
+        b: (2, 64),
+        headroom: MIB / 4,
+        switches: 4,
+        tol: 0,
+        tol_end: 0,
+        ballast_chunk: MIB,
+    };
+    let (up, up_net) = switch_peak(&cfg, cfg.a, cfg.b);
+    assert!(up_net < 0, "band B must be the smaller one");
+    let mem = CountedMem {
+        cap: 16 * MIB,
+        live: Rc::clone(&live),
+    };
+    let mut r = Report::default();
+    run(&cfg, &cpu, &mem, &live, &mut r).unwrap();
+    assert!(up > 0);
+    assert!(
+        (cfg.headroom..cfg.headroom + 2 * MIB).contains(&r.min_free_seen),
         "min free {} B",
         r.min_free_seen
     );
@@ -590,13 +684,16 @@ fn cpu_card_too_small_is_an_error() {
         headroom: MIB,
         switches: 1,
         tol: 0,
+        tol_end: 0,
         ballast_chunk: MIB,
     };
     let mem = CountedMem {
         cap: 300 * 1024,
         live: Rc::clone(&live),
     };
-    let err = run(&cfg, &cpu, &mem, &live).err().expect("must not fit");
+    let err = run(&cfg, &cpu, &mem, &live, &mut Report::default())
+        .err()
+        .expect("must not fit");
     assert!(err.contains("do not fit"), "{err}");
 }
 
@@ -611,7 +708,12 @@ fn gpu_elastic_kv_rebind_at_235b_sizes() {
     let gpu = Backend::gpu(0).unwrap();
     let cfg = gpu_cfg();
     let live = Rc::new(Cell::new(0u64));
-    let r = run(&cfg, &gpu, &GpuMem, &live).unwrap_or_else(|e| panic!("elastic KV rebind: {e}"));
+    let mut r = Report::default();
+    let res = run(&cfg, &gpu, &GpuMem, &live, &mut r);
+    r.error = res.as_ref().err().cloned();
     report(&r);
+    if let Err(e) = res {
+        panic!("elastic KV rebind: {e}");
+    }
     assert_eq!(r.switches, 2 * cfg.switches);
 }

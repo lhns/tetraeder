@@ -14,7 +14,7 @@
 #   SESSION=remeasure    beyond-RAM pairing at the refreshed baseline (ADR 0095, docs/sessions.md "Beyond-RAM pairing"):
 #                        scripts/moe_cache_fit_smoke.sh first (a nonzero exit ends the session before the 142 GB
 #                        download), then the 235B download; while it runs the ADR 0097 check 1 test (ggml-sys
-#                        elastic_kv_rebind, GPU idle); then exit_run.sh with moe-tune, main-prefetch,
+#                        elastic_kv_rebind, GPU idle); then exit_run.sh with disk-curve, moe-tune, main-prefetch,
 #                        llamacpp-cache-fit, llamacpp-cache, main-repeat, the fit and cache repeats, the anchor and
 #                        its repeat last (the deadline guard drops the tail first) and the GPU-group probe stage
 #                        (main-prefetch-gpugroup, its tok/s is not a result). Budget 205 min of the 240 min cap
@@ -226,6 +226,9 @@ for f in sorted(glob.glob("bench/results/*/moe-cache-tune/tune.json"), reverse=T
 elastic_kv_check() {
   local out=$1 rc
   mkdir -p "$out"
+  [ -f crates/ggml-sys/tests/elastic_kv_rebind.rs ] || { echo "skip elastic_kv: the test is not in this checkout"; return 0; }
+  # a relaunch does not rerun a passed check (the JSON has "ok":true)
+  if grep -q '"ok":true' "$out/elastic-kv-rebind.json" 2> /dev/null; then echo "skip elastic_kv: result in $out"; return 0; fi
   # shellcheck disable=SC1091
   . "${TAXAMETER_HOME:-/root/.taxameter}/cuda_env.sh"
   echo "[$(date +%T)] cuda: $CUDA_ENV_STATUS"
@@ -271,7 +274,6 @@ elastic_kv_check() {
       step exit_run env TETRAEDER_EXIT_PREFETCH_DEPTH=2 CPU_SHARES="$share" STAGES="$stages" bash scripts/exit_run.sh
       ;;
     remeasure)
-      exit_env
       # the smoke before the download: the picker must run in llama-server, else the 142 GB are not paid for
       # a relaunch after the download started does not repeat it
       rm -f "$results/ABORTED-smoke"
@@ -286,14 +288,15 @@ elastic_kv_check() {
         echo "SESSION_ABORT: moe_cache_fit_smoke rc=$rc_smoke, no download, no pairing"
         touch "$results/ABORTED-smoke"
       else
+        exit_env
         (bash scripts/fetch_exit_model.sh 8>&- &)
         # GPU idle while it downloads: ADR 0097 check 1
         step elastic_kv_check elastic_kv_check "$results/elastic-kv-rebind"
         share=$(tuned_share)
         echo "llama.cpp cache: $((VRAM_SLOT_BYTES / 1048576)) MiB, cpu share $share (the tuner's pick replaces both)"
-        # ADR 0095 order: moe-tune feeds llamacpp-cache and the anchor; each repeat after its pair; the anchor tail last, so
+        # ADR 0095 order (disk-curve first: the exit results' disk_util and io_class need it, as in B1): moe-tune feeds llamacpp-cache and the anchor; each repeat after its pair; the anchor tail last, so
         # the deadline guard drops it first; the probe (ADR 0050 reopen gate) fits into whatever the guard leaves
-        stages="moe-tune main-prefetch llamacpp-cache-fit llamacpp-cache main-repeat llamacpp-cache-fit-repeat"
+        stages="disk-curve moe-tune main-prefetch llamacpp-cache-fit llamacpp-cache main-repeat llamacpp-cache-fit-repeat"
         stages="$stages llamacpp-cache-repeat llamacpp-cache-anchor llamacpp-cache-anchor-repeat main-prefetch-gpugroup"
         stages="${REMEASURE_ONLY_STAGES:-$stages}"
         step exit_run env TETRAEDER_EXIT_PREFETCH_DEPTH=2 CPU_SHARES="$share" STAGES="$stages" bash scripts/exit_run.sh
