@@ -6,12 +6,15 @@
 # than RAM cannot do, so dio is opt-in), PREFILL (32768), DECODE (64), UBATCH (2048), LLAMA_BASELINE_SERVER, PORT,
 # KV_TYPE (unset = server default f16; e.g. f8_e4m3 passes -ctk and -ctv), POLL (unset = server default; 0 passes --poll 0, idle
 # ggml threads sleep). Both are recorded in the result JSON.
-# MOE_CACHE_FIT=1 runs llama.cpp's own picker instead (--moe-cache-fit, #34318, build b13435 or later): -cmoe, --moe-cache-mib,
+# MOE_CACHE_FIT=1 runs llama.cpp's own picker instead (--moe-cache-fit, #34318, build b13489 or later): -cmoe, --moe-cache-mib,
 # --moe-cache-cpu-share, -lm, -b and -ub are NOT passed (an argument that is given is kept, so any of them would switch the
 # picker off for that choice); <cache-mib> and <cpu-share> are then ignored and LOAD_MODE and UBATCH have no effect. -t stays
 # (the picker counts host CPUs, not the container quota), as do -ngl, -fa, -c and -np. FIT_TARGET (MiB, passes -fitt)
 # widens the margin so a model that fits the card still gets a cache (smoke runs). The picker's log block, its "same as"
 # command line and the values it picked go to the result JSON ("moe_cache_fit"); no block (nothing picked) is ok=false.
+# No GGML_CUDA_REGISTER_HOST or other env var is set: from b13489 (#34577) the default -lm auto pins the mmap'd experts at load
+# and the cache takes its in-graph path by itself when all experts of a device group are pinned (pin budget: half the RAM
+# minus 4 GiB), so a 235B beyond RAM runs the host path whatever the flags say.
 # LLAMA_BASELINE_SERVER=/opt/llama.cpp/bin/llama-server runs the engine pin's build (b12426) as the anchor arm.
 # llama-server has no llama-bench-style depth run, so decode speed is the /completion timings.predicted_per_second of
 # a DECODE-token greedy generation right after a PREFILL-token prompt (the same token ids as exit_regime: the prompt
@@ -58,7 +61,7 @@ def moe_cache_stats(path):
     """llama.cpp's expert-cache summary lines (#30966) as numbers; decode counts include the warm-up tokens."""
     out = {}
     for l in open(path, errors="replace"):
-        # b12426: "ubatch <= N" is decode; b13435 and later also log "ubatch  > 8" (prompt batches)
+        # b12426: "ubatch <= N" is decode; b13489 and later also log "ubatch  > 8" (prompt batches)
         m = re.search(r"ubatch\s+(<=|>)\s*(\d+): hits = (\d+), misses = (\d+) \((\d+) on the CPU\), hit rate = ([\d.]+)%, uploaded = ([\d.]+) MiB", l)
         if m:
             out["decode" if m[1] == "<=" else "prefill"] = {
@@ -159,7 +162,7 @@ try:
     after = proc_stat(proc.pid)
     res["warmup"] = {"before": before, "after": after, "s": round(time.time() - t1, 1),
                      "majflt": after["majflt"] - before["majflt"], "decode_tok_s": w["timings"]["predicted_per_second"]}
-    res["log_load_mode"] = [l.strip() for l in open(log, errors="replace") if re.search(r"mmap|direct|dio|mlock|pinned", l, re.I)][:8]
+    res["log_load_mode"] = [l.strip() for l in open(log, errors="replace") if re.search(r"mmap|direct|dio|mlock|pinned|within the graph", l, re.I)][:12]
     print("warmup:", json.dumps(res["warmup"]), flush=True)
     # measured run: PREFILL-token prompt, then DECODE-token greedy generation
     before = proc_stat(proc.pid)

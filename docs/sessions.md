@@ -98,22 +98,24 @@ Traffic is 0.013 to 0.026 USD/GB (Vast `inet_down_cost`, tracks seen so far); bo
 
 ## Beyond-RAM pairing at the refreshed baseline (ADR 0095, node `bench-moe-cache-fit-pair`)
 
-Not run yet. The earlier larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache (ADR 0045); the baseline build is now b13435 (`vendor/PIN` `baseline_tag`), whose `--moe-cache-fit` (#34318) picks the cache arguments itself.
+Not run yet. The earlier larger-than-RAM ratios (1.37 to 1.44) were measured against the b12426 expert cache (ADR 0045); the baseline build is now b13489 (`vendor/PIN` `baseline_tag`), whose `--moe-cache-fit` (#34318) picks the cache arguments itself.
 
 **Arms** (same box, 235B Q4_K_M, same prompt tokens, `STAGES` opt in; each with a `-repeat`, interleaved like the other pairs):
 
 | Stage | Build | Arguments |
 |---|---|---|
 | `main-overlap` / `main-prefetch` | the builder | as in B1 |
-| `llamacpp-cache-fit` | `/opt/llama.cpp-baseline` (b13435) | `--moe-cache-fit` and `-t` only; the picker chooses placement, cache size, load mode, ubatch and batch (`MOE_CACHE_FIT=1`); its log block and "same as" line are in the result JSON (`moe_cache_fit`) |
-| `llamacpp-cache` | `/opt/llama.cpp-baseline` (b13435) | hand-tuned: the stage's existing arguments (`-cmoe`, the tuner's `--moe-cache-mib` and share from `moe-tune`, `-lm`, `-ub`); this is the stage that was already there, now on the new build |
+| `llamacpp-cache-fit` | `/opt/llama.cpp-baseline` (b13489) | `--moe-cache-fit` and `-t` only; the picker chooses placement, cache size, load mode, ubatch and batch (`MOE_CACHE_FIT=1`); its log block and "same as" line are in the result JSON (`moe_cache_fit`) |
+| `llamacpp-cache` | `/opt/llama.cpp-baseline` (b13489) | hand-tuned: the stage's existing arguments (`-cmoe`, the tuner's `--moe-cache-mib` and share from `moe-tune`, `-lm`, `-ub`); this is the stage that was already there, now on the new build |
 | `llamacpp-cache-anchor` | `/opt/llama.cpp` (b12426, the engine pin build, unpatched) | the same arguments and tuner pick as `llamacpp-cache`; reproduces the old cache the earlier ratios used |
 
 Order: `moe-tune` first (its pick feeds `llamacpp-cache` and the anchor), then `main-prefetch`, `llamacpp-cache-fit`, `llamacpp-cache`, `llamacpp-cache-anchor`, then the repeats. `llamacpp-cache-dio` (`-lm dio`) stays available for the hand-tuned arm. Check `prompt.fnv1a64` equals the builder's and `cotenant_ok` before reading a pair.
 
 **Smoke before the download.** `uv run taxameter run --id <id> scripts/moe_cache_fit_smoke.sh` runs the fit arm on Qwen3-30B-A3B Q4_K_M (18.6 GB; the script fetches it) with a widened `-fitt` margin so the model does not fit and gets a cache, then runs the picker's own "same as" command line as a hand arm. About 10 min, exit 0 only if both runs are ok and a cache was picked. It writes `bench/results/<date>/moe-cache-fit-smoke/summary.json`. It checks that the picker runs in `llama-server` (the PR did not test it there), not speed.
 
-**Bar** (ADR 0095, set before any box): the worst of the pairs builder over `llamacpp-cache-fit`, over `llamacpp-cache` and over `llamacpp-cache-anchor` at or above 1.0 beyond the noise band, and the beyond-RAM claim stands. Any of them below 1.0 beyond the band reopens ADR 0095. A pair with `cotenant_ok` false, a missing `moe_cache_fit.applied` (the picker picked nothing) or a different `prompt.fnv1a64` is not a pair. The picker reads available RAM from `/proc/meminfo` and the cgroup, so it sees this script's balloon as the limit; the thread count is given with `-t` because it counts host CPUs, not the container quota.
+**Bar** (ADR 0095, set before any box): the worst of the pairs builder over `llamacpp-cache-fit`, over `llamacpp-cache` and over `llamacpp-cache-anchor` at or above 1.0 beyond the noise band, and the beyond-RAM claim stands. Any of them below 1.0 beyond the band reopens ADR 0095. A pair with `cotenant_ok` false, a missing `moe_cache_fit.applied` (the picker picked nothing) or a different `prompt.fnv1a64` is not a pair. The picker reads available RAM from `/proc/meminfo` and the cgroup, so it sees this script's balloon as the limit. The fit arm passes `-t` (the quota's cores, as every arm) because the picker counts host CPUs, not the container quota; a given `-t` is kept, which turns off the picker's thread choice. That loses nothing here: it lowers threads only when a CPU share is given and the picker never picks one.
+
+**No env var for the cache's in-graph path.** #34577 (merged 2026-12-18, in b13489) moved the pin of the mmap'd experts before the in-graph check. From b13489 the default `-lm auto` pins them at load (up to half the RAM minus 4 GiB) and the lookup and fill run in the graph by themselves; `GGML_CUDA_REGISTER_HOST` is not read by the cache, so no arm sets it. The path needs every expert of a device group pinned or in a pinned host buffer, so on a model beyond that budget (the 235B on a box under about 150 GB of RAM) the hand-tuned arm runs the host path, as before; the fit arm's `-lm none` or `dio` pick does not depend on the pin. Check the log lines `ubatches of up to 8 tokens look up and fill the cache within the graph` and `pinned ... MiB of mmap'd weights in place` in each result's server log: they say which path ran. No later PR up to b13559 changes the cache (`src/llama-moe-cache.cpp` is identical there).
 
 ## B1b: lever stages on a second 235B box (`b1b-levers`)
 

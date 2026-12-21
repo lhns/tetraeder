@@ -14,7 +14,7 @@ ARG CUDA_ARCHS="86;89;90;120"
 # ik_llama.cpp compiles many more CUDA kernels: for all four archs the image build ran past 3 h on the CI runner.
 # The boxes are RTX 3090 (taxameter.toml offers), so that baseline is built for Ampere only.
 ARG IK_CUDA_ARCHS="86"
-# The llama.cpp baseline build (b13435 and later: MoE cache #30966 reworked, --moe-cache-fit #34318) is Ampere only for the
+# The llama.cpp baseline build (b13489 and later: MoE cache #30966 reworked, --moe-cache-fit #34318) is Ampere only for the
 # same reason.
 ARG BASELINE_CUDA_ARCHS="86"
 

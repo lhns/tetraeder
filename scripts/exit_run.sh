@@ -448,7 +448,7 @@ ktransformers() {
 # suffix "dio", stage llamacpp-cache-dio: the same shares with --load-mode dio, the pair that shows whether mmap
 # streams or thrashes in this regime (m1-open item 1); "dio-repeat" is the second pass of that pair (opt in via STAGES).
 # Beyond-RAM pairing at the refreshed baseline (ADR 0095, node bench-moe-cache-fit-pair), all opt in via STAGES: plain
-# llamacpp-cache is the hand-tuned arm on /opt/llama.cpp-baseline (b13435 or later); "fit" runs it with --moe-cache-fit
+# llamacpp-cache is the hand-tuned arm on /opt/llama.cpp-baseline (b13489 or later); "fit" runs it with --moe-cache-fit
 # (the picker chooses placement, cache, load mode, ubatch; one run, CPU_SHARES and the tuner's pick do not apply);
 # "anchor" is the b12426 build at /opt/llama.cpp (the engine pin) with the same tuned arguments, the old cache the
 # earlier ratios were measured against. Each has a "-repeat". The bar: docs/sessions.md, "Beyond-RAM pairing".
