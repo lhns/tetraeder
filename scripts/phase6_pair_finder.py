@@ -83,6 +83,7 @@ SKIP_HOSTS = {
     "710540": "L40S, two sockets and two NUMA nodes (scout 20261127j)",
     "22965": "never opened SSH twice (20261127i, scout 20261127j)",
     "623721": "power capped at 280 of 350 W (scout 20261201n)",
+    "570868": "power capped at 340 of 350 W (re-measure box 67102565, 2026-12-21)",
     "87485": "busy co-tenant", "213498": "SSH rejected the key", "109790": "stayed loading twice",
     "39788": "stayed loading", "151822": "stalled twice", "130210": "never finished the pull", "51345": "never finished the pull",
     "551866": "never finished the pull", "87657": "never finished the pull", "70221": "never finished the pull",
