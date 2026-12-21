@@ -472,6 +472,13 @@ fn covering_candidates_of_two_3090_nodes_at_the_measured_budget() {
         cands.len(),
         pruned.len()
     );
+    // No plan the validator rejects for memory (`planner-footprint-validator-gap`).
+    assert!(
+        !pruned
+            .iter()
+            .any(|(_, why)| why.starts_with("invalid") && why.contains("MemoryExceeded")),
+        "{pruned:?}"
+    );
     for c in cands.iter().take(5) {
         println!("case_s_pick covering {}", show(c, &layout));
     }
@@ -724,6 +731,94 @@ fn covering_pick() -> (ClusterCandidate, tetraeder_planner::layout::ModelLayout)
     (cands.into_iter().next().unwrap(), layout)
 }
 
+/// The committed Case S pick (a 0..44, b 44..94), read from its snapshot.
+fn snapshot_plan() -> Plan {
+    let text = std::fs::read_to_string(format!(
+        "{}/tests/snapshots/case_s_covering_pick.txt",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+    .replace("\r\n", "\n");
+    let json: Vec<&str> = text.lines().take_while(|l| !l.starts_with("pp ")).collect();
+    serde_json::from_str(&json.join("\n")).unwrap()
+}
+
+/// The validator's reserve per device, as the planner's gate uses it.
+fn reserves(hw: &HardwareGraph) -> std::collections::BTreeMap<String, u64> {
+    use tetraeder_planner::candidate::{BUILDER_IO, CUDA_RESERVE, HOST_RESERVE};
+    hw.devices
+        .iter()
+        .map(|d| {
+            let r = match d.kind {
+                DeviceKind::Gpu => CUDA_RESERVE,
+                DeviceKind::Cpu => HOST_RESERVE + BUILDER_IO,
+                DeviceKind::Disk => 0,
+            };
+            (d.id.clone(), r)
+        })
+        .collect()
+}
+
+/// Tree node `planner-validator-per-layer-sizes`, on the real 235B layout (Q6_K layers at both
+/// ends): (1) `stage_memory` and the validator count the same bytes per device on uneven layers;
+/// (2) each slot arena is slots x the stage's `slot_row_bytes` (every layer's slots at that
+/// layer's own expert size, as the engine allocates them), within one byte per slot and layer of
+/// rounding; and cut 44 passes the gate: the validator accepts it with its per-device reserve.
+// hardware: none
+#[test]
+fn the_per_layer_slot_arenas_equal_the_engine_rows_and_cut_44_passes_the_gate() {
+    use tetraeder_planner::builder::slot_row_bytes;
+    use tetraeder_planner::cluster::{segment_layout, stage_memory};
+    let hw = with_probe(&discovered_at(true, MEASURED_RAM), PROBES[0].1);
+    let layout = real_235b();
+    let desc = layout.to_model_desc();
+    let plan = snapshot_plan();
+    let stages = &plan.replicas[0].stages;
+    assert_eq!(
+        stages.iter().map(|s| s.layers).collect::<Vec<_>>(),
+        vec![tetraeder_plan::Span(0, 44), tetraeder_plan::Span(44, 94)]
+    );
+    let reserve = reserves(&hw);
+    let ctx = tetraeder_plan::Context {
+        hw: &hw,
+        model: &desc,
+        phase: Phase(6),
+        reserve: &reserve,
+        hints: Some(&Hints::default()),
+    };
+    // (2) the cut passes the validator.
+    let exp = tetraeder_plan::validate(&plan, &ctx).unwrap_or_else(|e| panic!("{e:#?}"));
+    // (1) stage_memory summed over the stages is the validator's memory per device.
+    let mut sum: std::collections::BTreeMap<String, u64> = Default::default();
+    for st in stages {
+        for (d, b) in stage_memory(&desc, st) {
+            *sum.entry(d).or_default() += b;
+        }
+    }
+    let mut want = exp.memory_per_device();
+    want.retain(|_, b| *b > 0);
+    sum.retain(|_, b| *b > 0);
+    assert_eq!(sum, want);
+    // The arena charge is slots x slot_row_bytes of the segment.
+    for st in stages {
+        let seg = segment_layout(&layout, st.layers, false, false);
+        let mut bare = st.clone();
+        bare.expert_cache.clear();
+        let with = stage_memory(&desc, st);
+        let without = stage_memory(&desc, &bare);
+        for c in &st.expert_cache {
+            let charge = with[&c.device] - without.get(&c.device).copied().unwrap_or(0);
+            let rows = u64::from(c.slots) * slot_row_bytes(&seg);
+            let slack = u64::from(c.slots) * u64::from(st.layers.len());
+            println!(
+                "arena {:?} {} slots {}: charge {charge} rows {rows}",
+                st.layers, c.device, c.slots
+            );
+            assert!(charge.abs_diff(rows) <= slack, "{charge} against {rows}");
+        }
+    }
+}
+
 // hardware: none
 #[test]
 fn the_covering_pick_is_a_0_44_b_44_94_with_32_and_96_slots() {
@@ -738,6 +833,31 @@ fn the_covering_pick_is_a_0_44_b_44_94_with_32_and_96_slots() {
             ("a".to_string(), (0, 44), 32, 96),
             ("b".to_string(), (44, 94), 32, 96)
         ]
+    );
+}
+
+/// The covering pick is byte-identical to the committed snapshot: plan and prediction (tree node
+/// `planner-footprint-validator-gap`; a judged Case S run is pending on this pick).
+// hardware: none
+#[test]
+fn the_covering_pick_matches_the_committed_snapshot() {
+    let (pick, _) = covering_pick();
+    let text = format!(
+        "{}\npp {:.6} tg {:.6} request_s {:.6}\n",
+        serde_json::to_string_pretty(&pick.plan).unwrap(),
+        pick.prediction.pp_tps,
+        pick.prediction.tg_tps,
+        pick.prediction.request_s
+    );
+    let path = format!(
+        "{}/tests/snapshots/case_s_covering_pick.txt",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let want = std::fs::read_to_string(&path).unwrap_or_default();
+    assert_eq!(
+        want.replace("\r\n", "\n"),
+        text,
+        "the Case S pick changed; if on purpose, write this to {path}:\n<<<SNAP\n{text}SNAP>>>"
     );
 }
 

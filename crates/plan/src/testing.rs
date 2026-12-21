@@ -88,6 +88,7 @@ pub fn gen_model(rng: &mut Rng) -> ModelDesc {
         mlp,
         expert: (experts > 0).then_some(expert),
         head,
+        layer_sizes: Vec::new(),
         kv_bytes_per_token_per_layer: 1024,
         activation_bytes_per_token: 1024,
     }

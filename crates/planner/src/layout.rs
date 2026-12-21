@@ -5,7 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use tetraeder_plan::{Format, KvFormat, ModelDesc, UnitSize};
+use tetraeder_plan::{Format, KvFormat, LayerSizes, ModelDesc, UnitSize};
 
 /// One tensor of the file. `ty` is the ggml type name in upper case (`Q4_K`, `F32`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,8 +134,10 @@ impl ModelLayout {
             .unwrap_or(Format::F16)
     }
 
-    /// Unit-level view for the plan validator: every unit of a kind is alike, so layer sizes
-    /// are averaged (rounded up) and bytes come out in [`Self::main_format`].
+    /// Unit-level view for the plan validator. The per-kind sizes are the layer means (rounded
+    /// up); `layer_sizes` holds each layer's own when layers differ, so a layer with heavier
+    /// tensors (a Q6_K `ffn_down_exps` among Q4_K ones) counts at its bytes. Bytes come out in
+    /// [`Self::main_format`].
     pub fn to_model_desc(&self) -> ModelDesc {
         let f = self.main_format();
         let n = u64::from(self.n_layer.max(1));
@@ -152,6 +154,19 @@ impl ModelLayout {
         let attn = avg(self.layers.iter().map(|l| l.attn_bytes).sum(), n);
         let mlp = avg(self.layers.iter().map(|l| l.ffn_bytes).sum(), n);
         let experts: u64 = self.layers.iter().map(|l| l.expert_bytes).sum();
+        let uniform = self.layers.windows(2).all(|w| w[0] == w[1]);
+        let layer_sizes = if uniform {
+            Vec::new()
+        } else {
+            let ne = u64::from(self.n_expert).max(1);
+            (self.layers.iter())
+                .map(|l| LayerSizes {
+                    attn: size(l.attn_bytes),
+                    mlp: size(l.ffn_bytes),
+                    expert: self.is_moe().then(|| size(l.expert_bytes.div_ceil(ne))),
+                })
+                .collect()
+        };
         ModelDesc {
             name: self.model.clone(),
             layers: self.n_layer,
@@ -166,6 +181,7 @@ impl ModelLayout {
                 .is_moe()
                 .then(|| size(avg(experts, n * u64::from(self.n_expert)))),
             head: size(self.output_bytes),
+            layer_sizes,
             kv_bytes_per_token_per_layer: self.kv_bytes_per_token_per_layer(),
             activation_bytes_per_token: u64::from(self.n_embd) * 4,
         }
@@ -474,5 +490,29 @@ mod tests {
         assert_eq!(d.kv_bytes_per_token_per_layer, 2 * 4 * 128 * 2);
         assert!(d.expert.is_some());
         assert!(!dense().to_model_desc().is_moe());
+        // every layer alike: no per-layer sizes
+        assert!(d.layer_sizes.is_empty());
+    }
+
+    #[test]
+    fn model_desc_sizes_each_layer_of_a_mixed_quantization_file_at_its_bytes() {
+        use tetraeder_plan::UnitId;
+        let l = moe_235b();
+        let d = l.to_model_desc();
+        assert_eq!(d.layer_sizes.len(), 94);
+        let f = l.main_format();
+        let bytes = |u| f.bytes(d.size(u).unwrap().params);
+        // layer 0 has a Q6_K down projection, layer 20 a Q4_K one
+        let (heavy, light) = (bytes(UnitId::Expert(0, 0)), bytes(UnitId::Expert(20, 0)));
+        assert!(heavy > light + light / 10, "{heavy} {light}");
+        // the mean sits between and the sum over layers is the file's expert bytes (to a block)
+        let mean = f.bytes(d.expert.as_ref().unwrap().params);
+        assert!(light < mean && mean < heavy);
+        let total: u64 = (0..94).map(|n| bytes(UnitId::Expert(n, 0)) * 128).sum();
+        let file: u64 = l.layers.iter().map(|x| x.expert_bytes).sum();
+        assert!(
+            total >= file && total - file < 94 * 128 * 256,
+            "{total} {file}"
+        );
     }
 }

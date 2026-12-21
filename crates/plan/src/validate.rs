@@ -3,7 +3,8 @@
 
 use crate::{
     BudgetKey, Budgets, BufferKey, BufferKind, ComputeOverride, Expanded, Format, Hints, ModelDesc,
-    Phase, PhaseBudget, PhaseBytes, Placement, Plan, Replica, ShardKey, Stage, UnitId, UnitKind,
+    Phase, PhaseBudget, PhaseBytes, Placement, Plan, Replica, ShardKey, Span, Stage, UnitId,
+    UnitKind,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -211,6 +212,20 @@ impl fmt::Display for Issue {
 }
 
 impl std::error::Error for Issue {}
+
+/// Bytes of one slot arena of `slots` slots per layer over `layers`: the engine allocates the
+/// slots of each layer at that layer's own expert size, so the arena is `slots` times the sum of
+/// the layers' largest expert (`layer_max_expert`). A layer without an expert unit counts at
+/// the stage's largest, so a uniform model gives `slots x layers x expert` as before. The
+/// validator and the planner's `stage_memory` both use it (tree node
+/// `planner-validator-per-layer-sizes`).
+pub fn slot_cache_bytes(slots: u32, layers: Span, layer_max_expert: &BTreeMap<u32, u64>) -> u64 {
+    let stage_max = layer_max_expert.values().copied().max().unwrap_or(0);
+    let rows = (layers.0..layers.1).fold(0u64, |acc, l| {
+        acc.saturating_add(layer_max_expert.get(&l).copied().unwrap_or(stage_max))
+    });
+    u64::from(slots).saturating_mul(rows)
+}
 
 /// Validate a complete plan; on success returns its expanded form.
 pub fn validate(plan: &Plan, ctx: &Context) -> Result<Expanded, Vec<Issue>> {
@@ -596,7 +611,8 @@ impl<'a> Checker<'a> {
         type ExpertFormats = (Option<Format>, BTreeMap<String, Format>);
         let mut expert_formats: BTreeMap<u32, ExpertFormats> = BTreeMap::new();
         let mut mixed_layers: BTreeSet<u32> = BTreeSet::new();
-        let mut max_expert = 0u64;
+        // The largest expert of each layer of the stage, in the rule's format (slot arenas).
+        let mut layer_max_expert: BTreeMap<u32, u64> = BTreeMap::new();
         let mut expert_compute: BTreeMap<(u32, u32), String> = BTreeMap::new();
 
         for u in model.units() {
@@ -746,7 +762,8 @@ impl<'a> Checker<'a> {
                 if i == 0
                     && let UnitId::Expert(l, e) = u
                 {
-                    max_expert = max_expert.max(bytes);
+                    let m = layer_max_expert.entry(l).or_default();
+                    *m = (*m).max(bytes);
                     expert_compute.insert((l, e), comp.clone());
                 }
                 self.exp.shards.insert(key, placement);
@@ -754,7 +771,7 @@ impl<'a> Checker<'a> {
         }
 
         self.rule_checks(at, st, &first_unit);
-        self.buffers(r, s, st, max_expert);
+        self.buffers(r, s, st, &layer_max_expert);
         self.budgets(r, s, st);
         self.expert_spread(at, st, &expert_compute);
     }
@@ -906,13 +923,12 @@ impl<'a> Checker<'a> {
         }
     }
 
-    fn buffers(&mut self, r: u32, s: u32, st: &Stage, max_expert: u64) {
+    fn buffers(&mut self, r: u32, s: u32, st: &Stage, layer_max_expert: &BTreeMap<u32, u64>) {
         let at = At {
             replica: r,
             stage: Some(s),
         };
         let moe = self.ctx.model.is_moe();
-        let layers = u64::from(st.layers.len());
         let mut add = |kind, device: &str, bytes: u64| {
             let key = BufferKey {
                 replica: r,
@@ -931,7 +947,7 @@ impl<'a> Checker<'a> {
         }
         for c in &st.expert_cache {
             if moe {
-                let bytes = (u64::from(c.slots) * layers).saturating_mul(max_expert);
+                let bytes = slot_cache_bytes(c.slots, st.layers, layer_max_expert);
                 add(BufferKind::SlotCache, &c.device, bytes);
             } else {
                 self.issues.push(Issue::SlotCache {

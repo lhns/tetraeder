@@ -60,6 +60,7 @@ fn dense(layers: u32, attn: u64, mlp: u64, io: u64) -> ModelDesc {
         mlp: size(mlp),
         expert: None,
         head: size(io),
+        layer_sizes: Vec::new(),
         kv_bytes_per_token_per_layer: 4096,
         activation_bytes_per_token: 8192,
     }
@@ -78,6 +79,7 @@ fn moe(layers: u32, experts: u32, expert: u64) -> ModelDesc {
         mlp: size(4_000_000),
         expert: Some(size(expert)),
         head: size(100_000_000),
+        layer_sizes: Vec::new(),
         kv_bytes_per_token_per_layer: 4096,
         activation_bytes_per_token: 8192,
     }
