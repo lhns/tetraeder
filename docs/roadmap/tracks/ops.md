@@ -15,7 +15,11 @@ flowchart TB
     ops_box_driver["✔ Box session scripts<br/>and rules"]
     ops_external_reads[/"✔ Read other inference<br/>engines"/]
     ops_docs["✔ Decisions in ADRs,<br/>numbers elsewhere"]
+    ops_owner_caps{{"✔ Owner raises box<br/>price caps"}}
     ops_telemetry["✔ Box and host metrics"]
+    ops_owner_4gpu_cap{{"✔ Owner allows dearer<br/>four-GPU boxes"}}
+    ops_owner_accepts_adrs{{"✔ Owner accepts nine<br/>design records"}}
+    ops_owner_v4a_cap{{"✔ One dearer box for<br/>verdict"}}
     ops_review_parity_batch["✔ Review the parity<br/>batch"]
     ops_review_group_d["✔ Review group D and<br/>the fixes"]
     ops_review_phase6_serving["✔ Review the cluster<br/>serving code"]
@@ -26,11 +30,14 @@ flowchart TB
     ops_foundations ~~~ ops_box_driver
     ops_ci ~~~ ops_external_reads
     ops_taxameter ~~~ ops_docs
-    ops_box_driver ~~~ ops_telemetry
-    ops_external_reads ~~~ ops_review_parity_batch
-    ops_docs ~~~ ops_review_parity_batch
-    ops_telemetry ~~~ ops_review_group_d
-    ops_review_parity_batch ~~~ ops_review_phase6_serving
+    ops_box_driver ~~~ ops_owner_caps
+    ops_external_reads ~~~ ops_telemetry
+    ops_docs ~~~ ops_owner_4gpu_cap
+    ops_owner_caps ~~~ ops_owner_accepts_adrs
+    ops_telemetry ~~~ ops_owner_v4a_cap
+    ops_owner_4gpu_cap ~~~ ops_review_parity_batch
+    ops_owner_accepts_adrs ~~~ ops_review_group_d
+    ops_owner_v4a_cap ~~~ ops_review_phase6_serving
     ops_review_parity_batch ~~~ ops_engine_watch
     ops_review_group_d ~~~ ops_rebase_weekly_failing
     ops_review_phase6_serving ~~~ ops_packages
@@ -54,6 +61,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class ops_foundations,ops_ci,ops_taxameter,ops_box_driver,ops_external_reads,ops_docs,ops_telemetry,ops_review_parity_batch,ops_review_group_d,ops_review_phase6_serving unrated
+    class ops_owner_caps,ops_owner_4gpu_cap,ops_owner_accepts_adrs,ops_owner_v4a_cap decided
     class ops_engine_watch next
     class ops_rebase_weekly_failing finding
     class ops_packages,ops_profiling_mode parked

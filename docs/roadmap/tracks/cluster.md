@@ -10,7 +10,9 @@ Scope: Phase 6 and on: transport, discovery, mTLS, replicas, failover, stages, e
 ```mermaid
 flowchart TB
     cluster_transport_wan[/"✔ Transport latency<br/>between two boxes"/]
+    cluster_owner_transport{{"✔ Owner picks the<br/>network transport"}}
     cluster_transport["✔ Transport between<br/>machines"]
+    cluster_owner_phase6_design{{"✔ Owner accepts the<br/>Phase 6 design"}}
     cluster_planner["✔ Plans and<br/>predictions across<br/>nodes"]
     cluster_mtls["✔ Node certificates<br/>and trust rules"]
     cluster_discovery["✔ Node list, health<br/>and probes"]
@@ -20,6 +22,7 @@ flowchart TB
     cluster_join_leave["✔ Nodes join and leave<br/>live"]
     cluster_remote_kv["✔ KV cache on another<br/>machine"]
     cluster_failover["✔ Keep serving when a<br/>node dies"]
+    cluster_owner_routing_input{{"✔ Routing trace as<br/>prediction input"}}
     cluster_planner_hardening>"✔ Harden the cluster<br/>planner inputs"]
     cluster_pipeline_prefill["✔ Prefill pipelined<br/>across stages"]
     cluster_step_tokens_from_plan>"✔ Replica step size<br/>from the plan"]
@@ -53,9 +56,12 @@ flowchart TB
     cluster_serve_live_prefix["⏸ Serve prefix from<br/>live sequence"]
     cluster_head_replica_fetch["⏸ Head's own replica<br/>fetches a prefix"]
     cluster_prefix_fetch_box[/"⏸ Prefix fetch time on<br/>boxes"/]
-    cluster_transport_wan ~~~ cluster_transport
-    cluster_transport_wan ~~~ cluster_planner
+    cluster_transport_wan ~~~ cluster_owner_transport
+    cluster_owner_transport ~~~ cluster_transport
+    cluster_owner_transport ~~~ cluster_owner_phase6_design
+    cluster_owner_transport ~~~ cluster_planner
     cluster_transport ~~~ cluster_mtls
+    cluster_owner_phase6_design ~~~ cluster_discovery
     cluster_planner ~~~ cluster_discovery
     cluster_mtls ~~~ cluster_pipeline_nodes
     cluster_discovery ~~~ cluster_replicas
@@ -63,10 +69,13 @@ flowchart TB
     cluster_replicas ~~~ cluster_join_leave
     cluster_replicas ~~~ cluster_remote_kv
     cluster_integration ~~~ cluster_failover
-    cluster_join_leave ~~~ cluster_planner_hardening
-    cluster_remote_kv ~~~ cluster_pipeline_prefill
-    cluster_failover ~~~ cluster_step_tokens_from_plan
-    cluster_planner_hardening ~~~ cluster_judged_round_cmd
+    cluster_join_leave ~~~ cluster_owner_routing_input
+    cluster_remote_kv ~~~ cluster_planner_hardening
+    cluster_failover ~~~ cluster_pipeline_prefill
+    cluster_owner_routing_input ~~~ cluster_pipeline_prefill
+    cluster_planner_hardening ~~~ cluster_pipeline_prefill
+    cluster_pipeline_prefill ~~~ cluster_step_tokens_from_plan
+    cluster_pipeline_prefill ~~~ cluster_judged_round_cmd
     cluster_pipeline_prefill ~~~ cluster_mode1_detection
     cluster_step_tokens_from_plan ~~~ cluster_discovery_disk_names
     cluster_judged_round_cmd ~~~ cluster_failover_bound
@@ -101,10 +110,13 @@ flowchart TB
     cluster_experts_nodes ~~~ cluster_head_replica_fetch
     cluster_replica_scaling ~~~ cluster_prefix_fetch_box
     cluster_serve_live_prefix ~~~ cluster_prefix_fetch_box
-    cluster_transport_wan --> cluster_transport
-    cluster_transport_wan --> cluster_planner
+    cluster_transport_wan --> cluster_owner_transport
+    cluster_owner_transport --> cluster_transport
+    cluster_owner_transport --> cluster_owner_phase6_design
+    cluster_owner_transport --> cluster_planner
     cluster_transport --> cluster_mtls
     cluster_planner --> cluster_mtls
+    cluster_owner_phase6_design --> cluster_mtls
     cluster_transport --> cluster_discovery
     cluster_planner --> cluster_pipeline_nodes
     cluster_discovery --> cluster_pipeline_nodes
@@ -148,6 +160,7 @@ flowchart TB
     classDef finding fill:#ffe0b2,stroke:#d84315,stroke-width:2px,color:#111
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class cluster_transport_wan,cluster_transport,cluster_planner,cluster_mtls,cluster_discovery,cluster_pipeline_nodes,cluster_replicas,cluster_integration,cluster_join_leave,cluster_remote_kv,cluster_failover,cluster_pipeline_prefill,cluster_judged_round_cmd,cluster_failover_bound,cluster_sharded_model_id,cluster_case_s_ready,cluster_case_s_checks,cluster_case_s_pair_finder,cluster_case_s_flow,cluster_case_s_reap_proof,cluster_case_s_scout_keep,cluster_profile_gpu_cap unrated
+    class cluster_owner_transport,cluster_owner_phase6_design,cluster_owner_routing_input decided
     class cluster_planner_hardening,cluster_step_tokens_from_plan,cluster_mode1_detection,cluster_discovery_disk_names,cluster_rejoin_after_restore,cluster_prefix_fetch_not_triggered,cluster_plan_source_gpu_segments,cluster_drain_without_plan,cluster_head_led_plan_ignores_segments,cluster_probe_control_idle,cluster_prefix_fetch_not_observed,cluster_short_prefix_dropped,cluster_fetch_check_early_stop,cluster_call_budget_start succ
     class cluster_second_cold_request_empty,cluster_busy_pattern_phase6 finding
     class cluster_leader_move,cluster_experts_nodes,cluster_serve_live_prefix,cluster_head_replica_fetch,cluster_prefix_fetch_box parked

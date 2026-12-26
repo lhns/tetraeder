@@ -4,7 +4,7 @@
 
 [Back to the page](../roadmap.md)
 
-Generated on 2026-12-21. Open bars end on that date.
+Generated on 2026-12-26. Open bars end on that date.
 
 <!-- BEGIN GENERATED: timeline -->
 ```mermaid
