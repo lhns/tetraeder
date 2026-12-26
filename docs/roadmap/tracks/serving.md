@@ -26,6 +26,8 @@ flowchart TB
     serving_parity_fields["✔ Request field parity"]
     serving_parity_endpoints["✔ Endpoint parity"]
     serving_parity_libllama["✔ Expose libllama<br/>capabilities"]
+    serving_parity_owner_scope{{"✔ LoRA, multimodal,<br/>multi-model scope"}}
+    serving_strata_owner_scope{{"✔ Which Strata model<br/>families to add"}}
     serving_recurrent_reuse>"✔ Recurrent models<br/>break slot reuse"]
     serving_cuda_parity>"✔ libllama path<br/>differs on CUDA"]
     serving_parity_remaining["✔ Close the known<br/>parity gaps"]
@@ -60,12 +62,13 @@ flowchart TB
     serving_parity_sampling ~~~ serving_parity_fields
     serving_parity_fields ~~~ serving_parity_endpoints
     serving_parity_endpoints ~~~ serving_parity_libllama
-    serving_parity_endpoints ~~~ serving_recurrent_reuse
-    serving_parity_endpoints ~~~ serving_cuda_parity
-    serving_parity_libllama ~~~ serving_parity_remaining
+    serving_parity_libllama ~~~ serving_parity_owner_scope
+    serving_parity_libllama ~~~ serving_strata_owner_scope
+    serving_parity_libllama ~~~ serving_recurrent_reuse
+    serving_parity_owner_scope ~~~ serving_cuda_parity
+    serving_strata_owner_scope ~~~ serving_parity_remaining
     serving_recurrent_reuse ~~~ serving_parity_remaining
-    serving_cuda_parity ~~~ serving_parity_remaining
-    serving_parity_remaining ~~~ serving_parity_tool_template
+    serving_cuda_parity ~~~ serving_parity_tool_template
     serving_parity_remaining ~~~ serving_kv_highwater_metric
     serving_parity_tool_template ~~~ serving_parity_grammar
     serving_kv_highwater_metric ~~~ serving_multi_model
@@ -91,6 +94,7 @@ flowchart TB
     serving_parity_sampling --> serving_parity_fields
     serving_parity_fields --> serving_parity_endpoints
     serving_parity_endpoints --> serving_parity_libllama
+    serving_parity_libllama --> serving_parity_owner_scope
     serving_parity_libllama --> serving_parity_remaining
     serving_parity_remaining --> serving_parity_tool_template
     serving_parity_tool_template --> serving_parity_grammar
@@ -115,6 +119,7 @@ flowchart TB
     class serving_gateway,serving_real_engines,serving_prefix_cache,serving_tool_calls,serving_batching,serving_moe_batch,serving_spec_batching,serving_own_run_attention unrated
     class serving_speculative mixed
     class serving_kv_layout,serving_c4_gap,serving_prefix_save,serving_parity_harness,serving_parity_sampling,serving_parity_fields,serving_parity_endpoints,serving_parity_libllama,serving_recurrent_reuse,serving_cuda_parity,serving_parity_remaining,serving_parity_tool_template succ
+    class serving_parity_owner_scope,serving_strata_owner_scope decided
     class serving_kv_highwater_metric,serving_parity_grammar,serving_mtp_libllama next
     class serving_multi_model,serving_multi_lora,serving_auth_quotas,serving_multimodal,serving_self_spec,serving_mtp_drafts,serving_prefix_first parked
 ```

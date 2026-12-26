@@ -23,6 +23,7 @@ flowchart TB
     planner_cost_v4["✔ Price routed expert<br/>traffic"]
     planner_cost_model_v5["✔ Price decode at<br/>measured clocks"]
     planner_ep_prefill_recheck[/"✔ Recheck expert-<br/>parallel prefill error"/]
+    planner_owner_layer_anchor{{"✔ Approve the low-<br/>clock anchor"}}
     planner_low_ram_modes[/"✔ Experts on GPU and<br/>SSD only"/]
     planner_node_predict_check["✔ Node prediction<br/>equals the cluster<br/>reference"]
     planner_costmodel_stream_terms["✔ Cost model 6 for<br/>streamed MoE"]
@@ -56,10 +57,11 @@ flowchart TB
     planner_cost_v3 ~~~ planner_cost_v4
     planner_cost_v4 ~~~ planner_cost_model_v5
     planner_cost_v4 ~~~ planner_ep_prefill_recheck
-    planner_cost_v4 ~~~ planner_low_ram_modes
-    planner_cost_model_v5 ~~~ planner_node_predict_check
+    planner_cost_v4 ~~~ planner_owner_layer_anchor
+    planner_cost_model_v5 ~~~ planner_low_ram_modes
     planner_ep_prefill_recheck ~~~ planner_node_predict_check
-    planner_low_ram_modes ~~~ planner_node_predict_check
+    planner_owner_layer_anchor ~~~ planner_node_predict_check
+    planner_low_ram_modes ~~~ planner_costmodel_stream_terms
     planner_node_predict_check ~~~ planner_costmodel_stream_terms
     planner_costmodel_stream_terms ~~~ planner_costmodel_v6_rest
     planner_costmodel_stream_terms ~~~ planner_footprint_validator_gap
@@ -116,6 +118,7 @@ flowchart TB
     class planner_plan_ir,planner_tier_cost,planner_replan,planner_fill_tier,planner_parallel_shapes,planner_cost_v3,planner_low_ram_modes,planner_node_predict_check,planner_costmodel_v6_rest unrated
     class planner_quality,planner_exit,planner_detector,planner_cost_v2,planner_cost_v4,planner_cost_model_v5,planner_ep_prefill_recheck,planner_costmodel_stream_terms,planner_footprint_validator_gap,planner_validator_per_layer_sizes,planner_kv_slot_prize succ
     class planner_core vsucc
+    class planner_owner_layer_anchor decided
     class planner_elastic_kv,planner_live_replan,planner_advisor_auto,planner_split_layouts blocked
     class planner_first_run_calibration,planner_low_bit_formats,planner_ram_slots_zero,planner_slot_campaign,planner_replan_part_b parked
     class planner_cost_model_v5_host2,planner_ep_split next

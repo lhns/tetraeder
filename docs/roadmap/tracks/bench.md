@@ -11,11 +11,13 @@ Scope: pinned specs, paired runs, exit tests and verdict sessions, baselines.
 flowchart TB
     bench_harness["✔ Paired benchmark<br/>harness, baselines"]
     bench_phase2_exit("✔ Phase 2 exit: model<br/>beyond RAM")
+    bench_owner_proxy_rules{{"✔ Owner sets proxy<br/>test rules"}}
     bench_defect_tuned_cache>"✔ Tuned llama.cpp<br/>cache beat builder"]
     bench_phase3b_proxy("✔ Claude Code proxy<br/>exit test")
     bench_noise_bands["✔ Measured noise bands<br/>per GPU"]
     bench_m1_point1("✔ Builder beats<br/>llama.cpp expert cache")
     bench_m1_point3("✔ Builder against<br/>KTransformers, AVX-512")
+    bench_owner_m1{{"✔ Owner confirms<br/>milestone M1"}}
     bench_phase4_harness["✔ Phase 4 verdict<br/>harness"]
     bench_phase5_harness["✔ Phase 5 verdict<br/>harness and rules"]
     bench_d2a_rerun("✔ First throughput<br/>check misses")
@@ -24,16 +26,21 @@ flowchart TB
     bench_phase4_exit("✔ Phase 4 exit test<br/>passes")
     bench_throttle_rules["✔ Judge GPU throttling<br/>per run"]
     bench_s2_step0("✔ Two-GPU executor<br/>check")
+    bench_owner_analytic{{"✔ Predictions stay<br/>analytic"}}
     bench_ttft("✔ Time to first token<br/>bar")
     bench_s3_rehearsal("✔ Four-GPU rehearsals")
+    bench_owner_15pct{{"✔ Keep 15% on every<br/>candidate"}}
     bench_s3f2("✔ Four-GPU check of<br/>the fix")
     bench_defect_s3f2_clock>"✔ Check host ran at<br/>low clocks"]
     bench_v2_verdict("✔ Two-GPU verdict<br/>session")
     bench_d2a_probe[/"✔ Admission probe on<br/>final main"/]
     bench_v4b_verdict("↷ Four-GPU verdict,<br/>second box")
     bench_v4a_verdict("✔ Four-GPU verdict,<br/>first box")
+    bench_owner_host_20210{{"✔ Readmit host 20210<br/>for verdicts"}}
+    bench_owner_two_of_four{{"✔ Two-GPU cases on a<br/>four-GPU box"}}
     bench_d2a_30b("✔ 30B admission probe<br/>rerun")
     bench_ab30b("✔ 30B same-box A/B")
+    bench_m2_report{{"✔ Report milestone M2"}}
     bench_strata_q36[/"✔ Strata against<br/>llama-server on<br/>Qwen3.6"/]
     bench_regression_gate("✔ Regression gate on<br/>final main")
     bench_235b_stream_predict[/"✔ Predict the 235B on<br/>one box"/]
@@ -64,35 +71,46 @@ flowchart TB
     bench_phase6_exit("⛔ Phase 6 exit: multi-<br/>node test")
     bench_phase7_exit("⛔ Phase 7 exit: day-<br/>long trace")
     bench_harness ~~~ bench_phase2_exit
+    bench_harness ~~~ bench_owner_proxy_rules
     bench_phase2_exit ~~~ bench_defect_tuned_cache
-    bench_phase2_exit ~~~ bench_phase3b_proxy
-    bench_phase2_exit ~~~ bench_noise_bands
+    bench_owner_proxy_rules ~~~ bench_phase3b_proxy
+    bench_owner_proxy_rules ~~~ bench_noise_bands
     bench_defect_tuned_cache ~~~ bench_m1_point1
     bench_phase3b_proxy ~~~ bench_m1_point3
-    bench_noise_bands ~~~ bench_phase4_harness
-    bench_m1_point1 ~~~ bench_phase5_harness
-    bench_m1_point3 ~~~ bench_d2a_rerun
+    bench_noise_bands ~~~ bench_m1_point3
+    bench_m1_point1 ~~~ bench_owner_m1
+    bench_m1_point3 ~~~ bench_phase4_harness
+    bench_owner_m1 ~~~ bench_phase5_harness
     bench_phase4_harness ~~~ bench_d2a_rerun
     bench_phase5_harness ~~~ bench_pin_ab
     bench_d2a_rerun ~~~ bench_pin_confirm
     bench_pin_ab ~~~ bench_phase4_exit
     bench_pin_confirm ~~~ bench_throttle_rules
     bench_phase4_exit ~~~ bench_s2_step0
+    bench_throttle_rules ~~~ bench_owner_analytic
     bench_throttle_rules ~~~ bench_ttft
     bench_s2_step0 ~~~ bench_s3_rehearsal
-    bench_ttft ~~~ bench_s3f2
-    bench_s3_rehearsal ~~~ bench_defect_s3f2_clock
+    bench_owner_analytic ~~~ bench_s3_rehearsal
+    bench_ttft ~~~ bench_s3_rehearsal
+    bench_s3_rehearsal ~~~ bench_owner_15pct
+    bench_s3_rehearsal ~~~ bench_s3f2
+    bench_owner_15pct ~~~ bench_defect_s3f2_clock
     bench_s3f2 ~~~ bench_v2_verdict
     bench_s3f2 ~~~ bench_d2a_probe
     bench_defect_s3f2_clock ~~~ bench_v4b_verdict
     bench_v2_verdict ~~~ bench_v4b_verdict
     bench_d2a_probe ~~~ bench_v4b_verdict
     bench_v4b_verdict ~~~ bench_v4a_verdict
-    bench_v4b_verdict ~~~ bench_d2a_30b
-    bench_v4a_verdict ~~~ bench_ab30b
-    bench_d2a_30b ~~~ bench_strata_q36
-    bench_d2a_30b ~~~ bench_regression_gate
-    bench_ab30b ~~~ bench_235b_stream_predict
+    bench_v4b_verdict ~~~ bench_owner_host_20210
+    bench_v4b_verdict ~~~ bench_owner_two_of_four
+    bench_v4a_verdict ~~~ bench_d2a_30b
+    bench_owner_host_20210 ~~~ bench_d2a_30b
+    bench_owner_two_of_four ~~~ bench_d2a_30b
+    bench_d2a_30b ~~~ bench_ab30b
+    bench_ab30b ~~~ bench_m2_report
+    bench_ab30b ~~~ bench_strata_q36
+    bench_ab30b ~~~ bench_regression_gate
+    bench_m2_report ~~~ bench_235b_stream_predict
     bench_strata_q36 ~~~ bench_235b_segment_confirm
     bench_regression_gate ~~~ bench_235b_segment_confirm
     bench_235b_stream_predict ~~~ bench_235b_segment_confirm_2
@@ -127,6 +145,9 @@ flowchart TB
     bench_phase2_exit -.-> bench_defect_tuned_cache
     bench_phase2_exit --> bench_defect_tuned_cache
     bench_harness --> bench_noise_bands
+    bench_m1_point1 --> bench_owner_m1
+    bench_m1_point3 --> bench_owner_m1
+    bench_phase3b_proxy --> bench_owner_m1
     bench_harness --> bench_phase4_harness
     bench_phase4_harness --> bench_phase5_harness
     bench_phase4_harness --> bench_d2a_rerun
@@ -135,12 +156,16 @@ flowchart TB
     bench_phase5_harness --> bench_throttle_rules
     bench_throttle_rules --> bench_s2_step0
     bench_s2_step0 --> bench_s3_rehearsal
+    bench_s3_rehearsal --> bench_owner_15pct
     bench_s3f2 -.-> bench_defect_s3f2_clock
     bench_s3f2 --> bench_defect_s3f2_clock
     bench_phase4_exit --> bench_d2a_probe
     bench_v4b_verdict -.-> bench_v4a_verdict
     bench_d2a_probe --> bench_d2a_30b
     bench_d2a_30b --> bench_ab30b
+    bench_v2_verdict --> bench_m2_report
+    bench_v4a_verdict --> bench_m2_report
+    bench_ab30b --> bench_m2_report
     bench_harness --> bench_strata_q36
     bench_235b_segment_confirm --> bench_235b_segment_confirm_2
     bench_235b_segment_confirm_2 --> bench_phase6_rehearsal
@@ -153,14 +178,12 @@ flowchart TB
     bench_baseline_pin_refresh --> bench_moe_cache_fit_pair
     bench_moe_cache_fit_pair --> bench_inferssd_pair
     bench_moe_cache_fit_pair --> bench_planner_vs_manual
-    bench_v2_verdict --> bench_30b_c4_gap
-    bench_v4a_verdict --> bench_30b_c4_gap
-    bench_ab30b --> bench_30b_c4_gap
+    bench_m2_report --> bench_30b_c4_gap
     bench_strata_q36 --> bench_magnitude_q36
     bench_ttft --> bench_open_records
     bench_phase6_exit_s_2 --> bench_gpustack_baseline
     bench_phase6_exit_s_2 --> bench_phase6_exit
-    linkStyle 61,72 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
+    linkStyle 72,87 stroke:#e69500,stroke-width:3px,stroke-dasharray:2 3
     classDef vsucc fill:#2e9e4f,stroke:#1b6b34,color:#fff
     classDef succ fill:#bfe8c8,stroke:#2e9e4f,color:#111
     classDef mixed fill:#ffd37a,stroke:#c98a00,color:#111
@@ -177,6 +200,7 @@ flowchart TB
     classDef waiting fill:#e3f2fd,stroke:#1f6fc5,stroke-dasharray:5 5,color:#111
     class bench_harness,bench_noise_bands,bench_phase4_harness,bench_phase5_harness,bench_pin_confirm,bench_throttle_rules,bench_s3_rehearsal,bench_strata_q36,bench_phase6_rehearsal,bench_phase6_rehearsal_2,bench_baseline_pin_refresh unrated
     class bench_phase2_exit,bench_defect_tuned_cache,bench_phase3b_proxy,bench_pin_ab,bench_phase4_exit,bench_s2_step0,bench_ttft,bench_s3f2,bench_defect_s3f2_clock,bench_v2_verdict,bench_v4a_verdict,bench_ab30b,bench_235b_segment_confirm_2,bench_phase6_exit_f,bench_phase6_clock_offset,bench_phase6_serve_node_state,bench_phase6_loopback_f_flake succ
+    class bench_owner_proxy_rules,bench_owner_m1,bench_owner_analytic,bench_owner_15pct,bench_owner_host_20210,bench_owner_two_of_four,bench_m2_report decided
     class bench_m1_point1,bench_m1_point3 vsucc
     class bench_d2a_rerun,bench_d2a_probe,bench_d2a_30b,bench_regression_gate,bench_235b_segment_confirm,bench_phase6_exit_s mixed
     class bench_v4b_verdict dead
